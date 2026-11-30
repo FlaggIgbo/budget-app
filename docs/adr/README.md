@@ -7,7 +7,7 @@ This directory documents key architectural, infrastructural, and data engineerin
 | Number | Date | Title | Status |
 |--------|------|-------|--------|
 | [0001](./0001-record-architecture-decisions.md) | 2026-11-24 | Record Architecture Decisions | Accepted |
-| [0002](./0002-core-application-architecture.md) | 2026-11-24 | Core Application Architecture: Web Push API, Scheduled Account Sync, and Redis Session Management | Accepted |
+| [0002](./0002-core-application-architecture.md) | 2026-11-28 | Core Application Architecture: Web Push API, Event-Driven Plaid Webhooks, RabbitMQ Event Bus, and Redis Session Management | Accepted (Updated) |
 | *0003* | *YYYY-MM-DD* | *[Proposed Decision Title]* | *Proposed* |
 
 ## ADR Lifecycle

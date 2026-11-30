@@ -3,6 +3,7 @@
 ## Metadata
 - **Status**: Accepted (Updated)
 - **Date**: 2026-11-28
+- **Related PR / Commit**: [`29f3d8a`](https://github.com/FlaggIgbo/budget-app/commit/29f3d8abab4d19674aa8bc5179f082ca7b1bbcc9) (`feat(server): move to event-driven RabbitMQ bus with Plaid webhooks and remove cron`)
 - **Deciders**: Engineering Team
 - **Consulted**: Security, Frontend, Backend Contributors
 - **Informed**: All Team Members
@@ -10,10 +11,14 @@
 ---
 
 ## Context & Problem Statement
-Budget App requires:
-1. Native-like mobile user engagement and offline-capable notifications on mobile and desktop devices.
-2. Fresh account balances and transaction data driven by real-time banking events without blocking interactive REST API reads or relying on periodic cron polling.
-3. Secure authentication session management with automatic sign-out after inactivity to protect sensitive financial data.
+Budget App originally used synchronous inline Plaid calls on `GET` endpoints and an in-process 24-hour cron scheduler to pull banking data. This caused high REST API response latency, multi-replica race conditions, and up to 24 hours of data staleness.
+
+To resolve this, the architecture transitioned to an event-driven model addressing core system requirements:
+1. **Low-Latency REST Reads**: Interactive `GET` endpoints read purely from PostgreSQL without blocking on external banking APIs.
+2. **Real-Time Freshness**: Plaid webhooks immediately ingest upstream transaction updates instead of waiting for periodic cron intervals.
+3. **Multi-Replica Scalability & Fault Isolation**: A durable RabbitMQ event bus decouples sync and push notification consumers, eliminates duplicate cron executions across server replicas, and provides dead-letter queue resilience.
+4. **Native-Like Mobile User Engagement**: Offline-capable background budget alerts via W3C Push API / VAPID web-push for Progressive Web App (PWA) clients.
+5. **Session Security**: Automatic sign-out after inactivity via Redis-backed token TTLs to safeguard financial accounts.
 
 ## Architectural Decisions
 
