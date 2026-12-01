@@ -3,6 +3,8 @@ import type { ServiceResult } from '../../types';
 import db = require('../../models');
 import plaidAdapter = require('./plaid.adapter');
 import eventBus = require('../events/eventBus.service');
+import outboxRelay = require('../events/outbox.relay');
+import queueService = require('../jobs/queue.service');
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import sentryService = require('../infrastructure/sentry.service');
@@ -17,7 +19,6 @@ import sentryService = require('../infrastructure/sentry.service');
 
 const MAX_JWT_AGE_SECONDS = 5 * 60; // Plaid recommends rejecting JWTs older than 5 minutes
 const JWK_CACHE_TTL_MS = 60 * 60 * 1000; // Cache Plaid JWKs for 1 hour
-const PRIORITY_WEBHOOK = 5;
 
 const SYNC_TRANSACTION_WEBHOOK_CODES = new Set([
   'SYNC_UPDATES_AVAILABLE',
@@ -199,9 +200,9 @@ async function handlePlaidWebhook(
     (webhookType === 'TRANSACTIONS' && SYNC_TRANSACTION_WEBHOOK_CODES.has(webhookCode)) ||
     (webhookType === 'ITEM' && webhookCode === 'LOGIN_REPAIRED')
   ) {
-    const event = await eventBus.publishEvent(
-      eventBus.DomainEvents.PLAID_SYNC_UPDATES_AVAILABLE,
-      {
+    const outboxRow = await db.OutboxEvent.create({
+      eventType: eventBus.DomainEvents.PLAID_SYNC_UPDATES_AVAILABLE,
+      payload: {
         userId: enrollment.userId,
         enrollmentId: enrollment.enrollmentId,
         itemId,
@@ -209,31 +210,37 @@ async function handlePlaidWebhook(
         webhookType,
         webhookCode,
       },
-      { priority: PRIORITY_WEBHOOK }
-    );
+      priority: queueService.SyncJobPriority.Webhook,
+    });
+    // Flush immediately so RabbitMQ receives the event right away when healthy
+    await outboxRelay.flushOutboxBatch();
 
     return {
       ok: true,
-      eventId: event.id,
-      eventType: event.type,
+      eventId: outboxRow.id,
+      eventType: outboxRow.eventType,
     };
   }
 
   if (webhookType === 'ITEM' && ITEM_ERROR_WEBHOOK_CODES.has(webhookCode)) {
-    const event = await eventBus.publishEvent(eventBus.DomainEvents.PLAID_ITEM_ERROR, {
-      userId: enrollment.userId,
-      enrollmentId: enrollment.enrollmentId,
-      itemId,
-      institutionName: enrollment.institutionName || null,
-      webhookType,
-      webhookCode,
-      error: payload.error || null,
+    const outboxRow = await db.OutboxEvent.create({
+      eventType: eventBus.DomainEvents.PLAID_ITEM_ERROR,
+      payload: {
+        userId: enrollment.userId,
+        enrollmentId: enrollment.enrollmentId,
+        itemId,
+        institutionName: enrollment.institutionName || null,
+        webhookType,
+        webhookCode,
+        error: payload.error || null,
+      },
     });
+    await outboxRelay.flushOutboxBatch();
 
     return {
       ok: true,
-      eventId: event.id,
-      eventType: event.type,
+      eventId: outboxRow.id,
+      eventType: outboxRow.eventType,
     };
   }
 
@@ -246,7 +253,7 @@ async function handlePlaidWebhook(
 
 export = {
   MAX_JWT_AGE_SECONDS,
-  PRIORITY_WEBHOOK,
+  SyncJobPriority: queueService.SyncJobPriority,
   clearWebhookKeyCache,
   verifyPlaidWebhook,
   handlePlaidWebhook,

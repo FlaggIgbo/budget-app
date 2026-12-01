@@ -61,7 +61,7 @@ async function createEnrollment(
         institutionName: enrollment.institutionName || null,
         source: 'enrollment',
       },
-      { priority: queueService.PRIORITY_HIGH }
+      { priority: queueService.SyncJobPriority.High }
     );
   } catch {
     // Allow enrollment save to succeed even if RabbitMQ is temporarily unreachable
@@ -349,8 +349,8 @@ async function getDashboardSummary(userId, monthsBack = 3) {
     });
   }
 
-  // Step 3: Calculate spending by category for current month
-  const currentMonth = now.toISOString().slice(0, 7);
+  // Step 3: Calculate spending by category for current month (matching local startDate/endDate)
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const categoryTotals = {};
 
   for (let i = 0; i < allTransactions.length; i++) {
@@ -398,7 +398,7 @@ async function getDashboardSummary(userId, monthsBack = 3) {
 
   // Step 5: Quick stats (this month, last month, YTD)
   const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonth = lastMonthDate.toISOString().slice(0, 7);
+  const lastMonth = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
   const thisYear = String(now.getFullYear());
 
   const thisMonthIncome = incomeByMonth[currentMonth] || 0;

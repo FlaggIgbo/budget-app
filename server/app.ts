@@ -15,6 +15,8 @@ const { isSandboxMode } = otpServiceModule;
 import pushServiceModule = require('./push_service');
 const { pushService } = pushServiceModule;
 import sentryService = require('./services/infrastructure/sentry.service');
+import metricsService = require('./services/infrastructure/metrics.service');
+import requestLogger = require('./middleware/requestLogger');
 
 // Initialize Sentry error logging stub
 sentryService.initSentry();
@@ -45,6 +47,9 @@ app.use((req, _res, next) => {
   }
   next();
 });
+
+// Structured request logging + session_id / request_id correlation (Better Stack)
+app.use(requestLogger);
 
 // Parse JSON and URL-encoded request bodies (capture rawBody for Plaid webhook SHA-256 verification)
 app.use(
@@ -81,6 +86,16 @@ app.use((req, res, next) => {
   }
 
   return next();
+});
+
+// Prometheus metrics scrape endpoint (for local SRE / Grafana + k6 load tests)
+app.get('/metrics', async (_req, res, next) => {
+  try {
+    res.setHeader('Content-Type', metricsService.getContentType());
+    res.end(await metricsService.getMetricsOutput());
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Get Plaid, Web Push & environment public configuration

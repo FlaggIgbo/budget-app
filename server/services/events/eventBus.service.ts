@@ -20,6 +20,7 @@ const DomainEvents = {
   BANK_ENROLLMENT_CREATED: 'bank.enrollment.created',
   BANK_SYNC_REQUESTED: 'bank.sync.requested',
   BANK_SYNC_COMPLETED: 'bank.sync.completed',
+  BANK_CHECKING_DEPOSIT_DETECTED: 'bank.checking.deposit_detected',
   PUSH_NOTIFICATION_REQUESTED: 'push.notification.requested',
 } as const;
 

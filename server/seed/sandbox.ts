@@ -5,9 +5,17 @@ import otpServiceModule = require('../services/authentication/otp.service');
 const { isSandboxMode, SANDBOX_PHONE, SANDBOX_OTP } = otpServiceModule;
 import secretsVault = require('../services/banking/secrets.vault');
 
+// Development Test Accounts (non-production only, OTP: 123456):
+//   1. Seeded account (+15551234567): pre-populated with Chase & Amex accounts + 3 months of transactions
+//   2. Unlinked account (+15551234568): no bank accounts or transactions (for testing Plaid Link onboarding)
 const SANDBOX_EMAIL = 'alex@budgetapp.local';
 const SANDBOX_FIRST_NAME = 'Alex';
 const SANDBOX_LAST_NAME = 'Demo';
+
+const SANDBOX_UNLINKED_PHONE = '+15551234568';
+const SANDBOX_UNLINKED_EMAIL = 'taylor@budgetapp.local';
+const SANDBOX_UNLINKED_FIRST_NAME = 'Taylor';
+const SANDBOX_UNLINKED_LAST_NAME = 'Plaid';
 
 // Format a YYYY-MM-DD date string N months back from today, clamping the day cleanly
 function formatRelativeDate(monthsAgo, targetDay) {
@@ -424,6 +432,24 @@ async function seedSandboxUser() {
       );
     }
 
+    // Create second development user with NO bank accounts/transactions (for testing Plaid Link flow)
+    const [unlinkedUser, unlinkedCreated] = await db.User.findOrCreate({
+      where: { phone: SANDBOX_UNLINKED_PHONE },
+      defaults: {
+        firstName: SANDBOX_UNLINKED_FIRST_NAME,
+        lastName: SANDBOX_UNLINKED_LAST_NAME,
+        phone: SANDBOX_UNLINKED_PHONE,
+        email: SANDBOX_UNLINKED_EMAIL,
+        password: null,
+      },
+    });
+
+    if (unlinkedCreated || unlinkedUser.isNewRecord) {
+      console.log(
+        `Created unlinked development test user: ${SANDBOX_UNLINKED_FIRST_NAME} ${SANDBOX_UNLINKED_LAST_NAME} <${SANDBOX_UNLINKED_EMAIL}> / ${SANDBOX_UNLINKED_PHONE} (OTP: ${SANDBOX_OTP}, no bank data)`
+      );
+    }
+
     return user;
   } catch (err) {
     console.error('Failed to seed development test data:', err.message);
@@ -435,6 +461,10 @@ export = {
   SANDBOX_EMAIL,
   SANDBOX_FIRST_NAME,
   SANDBOX_LAST_NAME,
+  SANDBOX_UNLINKED_PHONE,
+  SANDBOX_UNLINKED_EMAIL,
+  SANDBOX_UNLINKED_FIRST_NAME,
+  SANDBOX_UNLINKED_LAST_NAME,
   buildDevelopmentBankSeed,
   seedSandboxUser,
 };

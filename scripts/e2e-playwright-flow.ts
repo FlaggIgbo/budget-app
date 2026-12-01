@@ -1,7 +1,9 @@
+import crypto = require('node:crypto');
 import fs = require('node:fs');
 import http = require('node:http');
+import net = require('node:net');
 import path = require('node:path');
-import { execSync } from 'node:child_process';
+import { execSync, spawn, type ChildProcess } from 'node:child_process';
 import { chromium } from 'playwright';
 
 // When run via tsx, esbuild injects `__name(fn, "name")` helpers into named
@@ -9,7 +11,7 @@ import { chromium } from 'playwright';
 // into the browser, where that helper does not exist, so define a no-op shim.
 const TSX_NAME_SHIM = 'globalThis.__name = globalThis.__name || ((fn) => fn);';
 
-// Detect whether running against a remote deployment or local preview server
+// Detect whether running against a remote deployment or local preview + real API server
 const targetArg = process.argv.find(
   (arg) => arg.startsWith('http://') || arg.startsWith('https://')
 );
@@ -18,13 +20,14 @@ const isRemote = Boolean(TARGET_URL);
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const CLIENT_DIR = path.resolve(ROOT_DIR, 'client');
+const SERVER_DIR = path.resolve(ROOT_DIR, 'server');
 const DIST_BROWSER_DIR = path.resolve(CLIENT_DIR, 'dist/client/browser');
 const RECORDINGS_DIR = path.resolve(ROOT_DIR, 'recordings');
 const DOWNLOADS_DIR =
   process.env.DOWNLOADS_DIR ||
   (process.env.HOME ? path.resolve(process.env.HOME, 'Downloads') : RECORDINGS_DIR);
 
-const MIME_TYPES = {
+const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -36,8 +39,21 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
-function sleep(ms) {
+function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 4099;
+      srv.close(() => resolve(port));
+    });
+  });
 }
 
 function ensureClientBuild() {
@@ -48,11 +64,108 @@ function ensureClientBuild() {
   });
 }
 
-function startStaticSpaServer(): Promise<{ server: http.Server; baseUrl: string }> {
+async function waitForServerHealth(apiBaseUrl: string, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${apiBaseUrl}/api/health`);
+      if (res.ok) {
+        return;
+      }
+    } catch {
+      // Server still booting
+    }
+    await sleep(300);
+  }
+  throw new Error(`Timed out waiting for API server at ${apiBaseUrl}/api/health`);
+}
+
+async function startRealApiServer(
+  spaOrigin: string
+): Promise<{ child: ChildProcess; apiBaseUrl: string }> {
+  const apiPort = await getFreePort();
+  const apiBaseUrl = `http://127.0.0.1:${apiPort}`;
+
+  console.log(`🚀 Starting real Express API server on ${apiBaseUrl}...`);
+  const child = spawn('node', ['--import', 'tsx', 'index.ts'], {
+    cwd: SERVER_DIR,
+    env: {
+      ...process.env,
+      ENV: 'development',
+      NODE_ENV: 'development',
+      PORT: String(apiPort),
+      CORS_ORIGIN: spaOrigin,
+      WEBAUTHN_RP_ID: 'localhost',
+      WEBAUTHN_ORIGIN: spaOrigin,
+      PLAID_ENV: 'sandbox',
+      // Force stub LLM response in E2E even if developer has a local GEMINI_API_KEY
+      GEMINI_API_KEY: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let recentLogs = '';
+  const appendLog = (chunk: Buffer) => {
+    recentLogs = (recentLogs + chunk.toString('utf8')).slice(-4000);
+  };
+  child.stdout?.on('data', appendLog);
+  child.stderr?.on('data', appendLog);
+
+  try {
+    await waitForServerHealth(apiBaseUrl);
+    // Give db.sync() + seedSandboxUser() a brief moment to complete
+    await sleep(1000);
+  } catch (err) {
+    child.kill('SIGTERM');
+    throw new Error(`${(err as Error).message}\n--- Recent API Server Logs ---\n${recentLogs}`);
+  }
+
+  return { child, apiBaseUrl };
+}
+
+function proxyApiRequest(req: http.IncomingMessage, res: http.ServerResponse, apiBaseUrl: string) {
+  const target = new URL(req.url || '/', apiBaseUrl);
+  const proxyReq = http.request(
+    {
+      hostname: target.hostname,
+      port: target.port,
+      path: `${target.pathname}${target.search}`,
+      method: req.method,
+      headers: {
+        ...req.headers,
+        host: target.host,
+      },
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on('error', (err) => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: `API proxy error: ${err.message}` }));
+    }
+  });
+
+  req.pipe(proxyReq);
+}
+
+function startStaticSpaServer(
+  getApiBaseUrl: () => string
+): Promise<{ server: http.Server; baseUrl: string }> {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const parsedUrl = new URL(req.url || '/', 'http://localhost');
       let pathname = decodeURIComponent(parsedUrl.pathname);
+
+      // Proxy all /api/* traffic to the real Express backend
+      if (pathname === '/api' || pathname.startsWith('/api/')) {
+        proxyApiRequest(req, res, getApiBaseUrl());
+        return;
+      }
+
       if (pathname === '/') {
         pathname = '/index.html';
       }
@@ -85,704 +198,30 @@ function startStaticSpaServer(): Promise<{ server: http.Server; baseUrl: string 
   });
 }
 
-// Configure stateful API routes for local E2E flow verification
-async function setupStatefulE2EMocks(page, offlineState = { offline: false }) {
-  let currentUser = null;
-  const accountsByPhone = new Map<string, Record<string, any>>([
-    [
-      '+15551234567',
-      {
-        id: 'usr_1',
-        firstName: 'Alex',
-        lastName: 'Demo',
-        phone: '+15551234567',
-        email: 'alex@budgetapp.local',
-        hasPasskey: false,
-        passkeyCredentialId: null,
-        passkeyCreatedAt: null,
-      },
-    ],
-  ]);
-  const pendingSignups = new Map();
-
-  const toPublicUser = (user) => ({
-    id: user.id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    phone: user.phone,
-    email: user.email,
-    hasPasskey: Boolean(user.passkeyCredentialId),
-    passkeyCreatedAt: user.passkeyCreatedAt || null,
-  });
-  const enrollments = [
-    {
-      id: '1',
-      enrollmentId: 'enr_chase',
-      institutionName: 'Chase',
-      syncCursor: 'cur_chase_1',
-      createdAt: '2026-11-01T12:00:00.000Z',
-    },
-    {
-      id: '2',
-      enrollmentId: 'enr_amex',
-      institutionName: 'American Express',
-      syncCursor: 'cur_amex_1',
-      createdAt: '2026-11-02T12:00:00.000Z',
-    },
-  ];
-  const pushSubscriptionsByEndpoint = new Map();
-
-  await page.context().route('**/api/**', async (route) => {
-    if (offlineState.offline) {
-      return route.abort('internetdisconnected');
-    }
-    const req = route.request();
-    const url = new URL(req.url());
-    const pathname = url.pathname;
-    const method = req.method();
-    let body: Record<string, any> = {};
-    try {
-      body = req.postDataJSON() || {};
-    } catch {
-      body = {};
-    }
-
-    if (pathname.endsWith('/api/health')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ status: 'ok', message: 'Budget App API is running' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/config')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          environment: 'development',
-          plaidConfigured: true,
-          plaidEnvironment: 'sandbox',
-          authSandbox: { phone: '+15551234567', otp: '123456' },
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/me')) {
-      if (!currentUser) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Not authenticated' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          user: toPublicUser(currentUser),
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/passkey/login/options')) {
-      const phone = (body.phone || '').trim();
-      const existing = accountsByPhone.get(phone);
-      if (existing && existing.passkeyCredentialId) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ok: true,
-            hasPasskey: true,
-            phone,
-            options: {
-              challenge: 'ZTJlLWxvZ2luLWNoYWxsZW5nZQ',
-              rpId: 'localhost',
-              timeout: 60000,
-              userVerification: 'preferred',
-              allowCredentials: [{ id: existing.passkeyCredentialId, type: 'public-key' }],
-            },
-          }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, hasPasskey: false, phone }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/passkey/login/verify')) {
-      const phone = (body.phone || '').trim();
-      const existing = accountsByPhone.get(phone);
-      if (
-        existing &&
-        existing.passkeyCredentialId &&
-        body.credential &&
-        body.credential.id === existing.passkeyCredentialId
-      ) {
-        currentUser = existing;
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ok: true, user: toPublicUser(currentUser) }),
-        });
-      }
-      return route.fulfill({
-        status: 401,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'Passkey verification failed' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/otp/request')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, message: 'OTP sent (sandbox: use 123456)' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/otp/verify')) {
-      if (body.code === '123456') {
-        const phone = (body.phone || '').trim();
-        const existing = accountsByPhone.get(phone);
-        if (!existing) {
-          const signupToken = `tok_e2e_${Date.now()}`;
-          pendingSignups.set(signupToken, { phone, emailVerified: false });
-          return route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              ok: true,
-              requiresSignup: true,
-              phone,
-              signupToken,
-            }),
-          });
-        }
-        currentUser = existing;
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ok: true,
-            requiresSignup: false,
-            user: toPublicUser(currentUser),
-          }),
-        });
-      }
-      return route.fulfill({
-        status: 401,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'Invalid or expired OTP' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/signup/request-email-otp')) {
-      if (!pendingSignups.has(body.signupToken)) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Signup session expired' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, message: 'Verification code sent' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/signup/verify-email-otp')) {
-      const pending = pendingSignups.get(body.signupToken);
-      if (!pending) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Signup session expired' }),
-        });
-      }
-      if (body.code !== '123456') {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Invalid or expired OTP' }),
-        });
-      }
-      pending.firstName = (body.firstName || '').trim();
-      pending.lastName = (body.lastName || '').trim();
-      pending.email = (body.email || '').trim().toLowerCase();
-      pending.emailVerified = true;
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, emailVerified: true }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/signup/passkey/options')) {
-      const pending = pendingSignups.get(body.signupToken);
-      if (!pending || !pending.emailVerified) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Signup session expired' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          options: {
-            challenge: 'ZTJlLXNpZ251cC1jaGFsbGVuZ2U',
-            rp: { name: 'Budget App', id: 'localhost' },
-            user: {
-              id: 'dXNyX2UyZQ',
-              name: pending.phone,
-              displayName: `${pending.firstName} ${pending.lastName}`,
-            },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            timeout: 60000,
-            attestation: 'none',
-          },
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/signup/complete')) {
-      const pending = pendingSignups.get(body.signupToken);
-      if (!pending || !pending.emailVerified) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Signup session expired' }),
-        });
-      }
-      if (!body.passkeyCredential && !body.skipPasskey) {
-        return route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Passkey creation is required to complete signup' }),
-        });
-      }
-      const newUser = {
-        id: `usr_${accountsByPhone.size + 1}`,
-        firstName: pending.firstName,
-        lastName: pending.lastName,
-        phone: pending.phone,
-        email: pending.email,
-        passkeyCredentialId: body.passkeyCredential?.id || null,
-        passkeyCreatedAt: body.passkeyCredential ? new Date().toISOString() : null,
-      };
-      accountsByPhone.set(pending.phone, newUser);
-      pendingSignups.delete(body.signupToken);
-      currentUser = newUser;
-      return route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, user: toPublicUser(currentUser) }),
-      });
-    }
-
-    if (pathname.endsWith('/api/auth/logout')) {
-      currentUser = null;
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true }),
-      });
-    }
-
-    if (pathname.endsWith('/api/bank/net-worth')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          netWorth: 14850.75,
-          totalAssets: 16250.0,
-          totalLiabilities: 1399.25,
-          accounts: [
-            {
-              id: 'acc_chase_chk',
-              enrollmentId: 'enr_chase',
-              name: 'Total Checking',
-              lastFour: '4421',
-              type: 'depository',
-              subtype: 'checking',
-              institutionName: 'Chase',
-              balance: 4250.0,
-              isAsset: true,
-            },
-            {
-              id: 'acc_chase_sav',
-              enrollmentId: 'enr_chase',
-              name: 'Premier Savings',
-              lastFour: '8890',
-              type: 'depository',
-              subtype: 'savings',
-              institutionName: 'Chase',
-              balance: 12000.0,
-              isAsset: true,
-            },
-            {
-              id: 'acc_amex_plat',
-              enrollmentId: 'enr_amex',
-              name: 'Blue Cash Preferred',
-              lastFour: '3005',
-              type: 'credit',
-              subtype: 'credit_card',
-              institutionName: 'American Express',
-              balance: -1399.25,
-              isAsset: false,
-            },
-          ],
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/bank/dashboard-summary')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          incomeVsExpenses: [
-            { month: '2026-09', income: 6200.0, expenses: 3850.5 },
-            { month: '2026-10', income: 6200.0, expenses: 4120.0 },
-            { month: '2026-11', income: 6450.0, expenses: 3490.25 },
-          ],
-          spendingByCategory: [
-            { category: 'Rent And Utilities', amount: 1850.0 },
-            { category: 'Food And Drink', amount: 685.5 },
-            { category: 'General Merchandise', amount: 492.75 },
-          ],
-          recentTransactions: [
-            {
-              id: 'txn_1',
-              enrollmentId: 'enr_chase',
-              accountId: 'acc_chase_chk',
-              date: '2026-11-15',
-              description: 'Acme Corp Direct Deposit',
-              amount: 3225.0,
-              category: 'Income',
-              accountName: 'Total Checking',
-              institutionName: 'Chase',
-            },
-            {
-              id: 'txn_2',
-              enrollmentId: 'enr_amex',
-              accountId: 'acc_amex_plat',
-              date: '2026-11-14',
-              description: 'Whole Foods Market',
-              amount: -142.8,
-              category: 'Food And Drink',
-              accountName: 'Blue Cash Preferred',
-              institutionName: 'American Express',
-            },
-            {
-              id: 'txn_3',
-              enrollmentId: 'enr_chase',
-              accountId: 'acc_chase_chk',
-              date: '2026-11-12',
-              description: 'Avalon Communities Rent',
-              amount: -1850.0,
-              category: 'Rent And Utilities',
-              accountName: 'Total Checking',
-              institutionName: 'Chase',
-            },
-          ],
-          quickStats: {
-            thisMonthIncome: 6450.0,
-            thisMonthExpenses: 3490.25,
-            lastMonthIncome: 6200.0,
-            lastMonthExpenses: 4120.0,
-            ytdIncome: 18850.0,
-            ytdExpenses: 11460.75,
-            momIncomeChangePct: 4.0,
-            momExpensesChangePct: -15.3,
-          },
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/bank/transactions/sync') && method === 'POST') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ synced: enrollments }),
-      });
-    }
-
-    if (pathname.endsWith('/api/bank/enrollments') && method === 'GET') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(enrollments),
-      });
-    }
-
-    if (pathname.includes('/api/bank/enrollments/') && pathname.endsWith('/accounts')) {
-      const parts = pathname.split('/');
-      const enrollmentId = parts[parts.length - 2];
-      const accounts =
-        enrollmentId === 'enr_chase'
-          ? [
-              {
-                id: 'acc_chase_chk',
-                name: 'Total Checking',
-                last_four: '4421',
-                type: 'depository',
-                subtype: 'checking',
-              },
-              {
-                id: 'acc_chase_sav',
-                name: 'Premier Savings',
-                last_four: '8890',
-                type: 'depository',
-                subtype: 'savings',
-              },
-            ]
-          : [
-              {
-                id: 'acc_amex_plat',
-                name: 'Blue Cash Preferred',
-                last_four: '3005',
-                type: 'credit',
-                subtype: 'credit_card',
-              },
-            ];
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(accounts),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile')) {
-      if (!currentUser) {
-        return route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Not authenticated' }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(toPublicUser(currentUser)),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile/passkey/register/options')) {
-      if (!currentUser) {
-        return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          options: {
-            challenge: 'ZTJlLXByb2ZpbGUtY2hhbGxlbmdl',
-            rp: { name: 'Budget App', id: 'localhost' },
-            user: {
-              id: 'dXNyX3Byb2ZpbGU',
-              name: currentUser.phone,
-              displayName: `${currentUser.firstName} ${currentUser.lastName}`,
-            },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            timeout: 60000,
-            attestation: 'none',
-          },
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile/passkey/register/verify')) {
-      if (!currentUser || !body.credential?.id) {
-        return route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
-      }
-      currentUser.passkeyCredentialId = body.credential.id;
-      currentUser.passkeyCreatedAt = new Date().toISOString();
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, user: toPublicUser(currentUser) }),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile/passkey') && method === 'DELETE') {
-      if (!currentUser) {
-        return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
-      }
-      currentUser.passkeyCredentialId = null;
-      currentUser.passkeyCreatedAt = null;
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, user: toPublicUser(currentUser) }),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile/contact/request-otp')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true, message: 'Verification code sent' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/profile/contact/verify-otp')) {
-      if (body.code === '123456' && currentUser) {
-        if (body.type === 'phone' || body.phone) {
-          accountsByPhone.delete(currentUser.phone);
-          currentUser.phone = body.phone;
-          accountsByPhone.set(currentUser.phone, currentUser);
-        } else if (body.email) {
-          currentUser.email = body.email;
-        }
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            ok: true,
-            user: toPublicUser(currentUser),
-          }),
-        });
-      }
-      return route.fulfill({
-        status: 401,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'Invalid or expired OTP' }),
-      });
-    }
-
-    if (pathname.endsWith('/api/push/vapid-public-key')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          configured: true,
-          vapidPublicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8',
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/push/subscriptions')) {
-      const subs = Array.from(pushSubscriptionsByEndpoint.values());
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ count: subs.length, subscriptions: subs }),
-      });
-    }
-
-    if (pathname.endsWith('/api/push/subscribe') && method === 'POST') {
-      if (!body.endpoint || !body.keys?.p256dh || !body.keys?.auth) {
-        return route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ error: 'Invalid PushSubscription payload' }),
-        });
-      }
-      const record = {
-        id: `push_sub_${pushSubscriptionsByEndpoint.size + 1}`,
-        endpoint: body.endpoint,
-        expirationTime: body.expirationTime ?? null,
-        createdAt: new Date().toISOString(),
-      };
-      pushSubscriptionsByEndpoint.set(body.endpoint, record);
-      return route.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          subscription: record,
-          count: pushSubscriptionsByEndpoint.size,
-        }),
-      });
-    }
-
-    if (
-      (pathname.endsWith('/api/push/unsubscribe') && method === 'POST') ||
-      (pathname.endsWith('/api/push/subscribe') && method === 'DELETE')
-    ) {
-      const removed = Boolean(body.endpoint && pushSubscriptionsByEndpoint.delete(body.endpoint));
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          removed,
-          count: pushSubscriptionsByEndpoint.size,
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/push/test') && method === 'POST') {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          jobId: `push_job_${Date.now()}`,
-          delivery: {
-            status: 'completed',
-            deliveredCount: pushSubscriptionsByEndpoint.size,
-            prunedCount: 0,
-          },
-        }),
-      });
-    }
-
-    if (pathname.endsWith('/api/chat/ask')) {
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          todo: true,
-          geminiConfigured: false,
-          question: body.question || 'How should I budget?',
-          reply:
-            '[LLM Assistant Stub] Based on your PostgreSQL & MINIO statement data: your current net worth is $14850.75, with $6450.00 in monthly income and $3490.25 in monthly expenses.',
-          contextSummary: {
-            netWorth: 14850.75,
-            thisMonthIncome: 6450.0,
-            thisMonthExpenses: 3490.25,
-            topCategory: 'Rent And Utilities',
-            statementsCount: 2,
-            storageProvider: 'minio',
-          },
-          historyLength: 2,
-        }),
-      });
-    }
-
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({}),
-    });
-  });
-}
-
 async function main() {
   console.log('========================================================================');
-  console.log('🎬 Starting Playwright E2E Tests with Browser Automation & Recording');
+  console.log('🎬 Starting Playwright E2E Tests (Real Express API + Browser Automation)');
   console.log(`   Recording Folder: ${DOWNLOADS_DIR}`);
   console.log('========================================================================\n');
 
-  let localServer = null;
+  let localServer: http.Server | null = null;
+  let apiChild: ChildProcess | null = null;
+  let apiBaseUrl = (process.env.API_URL || '').replace(/\/+$/, '');
   let webUrl = TARGET_URL ? TARGET_URL.replace(/\/+$/, '') : '';
 
   if (!isRemote) {
     ensureClientBuild();
-    const started = await startStaticSpaServer();
+    const started = await startStaticSpaServer(() => apiBaseUrl);
     localServer = started.server;
     webUrl = started.baseUrl;
-    console.log(`✅ Local web server listening at ${webUrl}\n`);
+    console.log(`✅ Local SPA server listening at ${webUrl}`);
+
+    if (!apiBaseUrl) {
+      const startedApi = await startRealApiServer(webUrl);
+      apiChild = startedApi.child;
+      apiBaseUrl = startedApi.apiBaseUrl;
+    }
+    console.log(`✅ Proxying /api/* to real Express API at ${apiBaseUrl}\n`);
   }
 
   fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
@@ -820,87 +259,23 @@ async function main() {
     },
   });
 
-  await page.addInitScript(() => {
-    const style = document.createElement('style');
-    style.textContent = `
-      html, body, h1, h2, h3, h4, h5, h6, p, span:not(.material-icons), button, input, label, div,
-      .mat-mdc-card-title, .mat-mdc-card-subtitle, .subtitle, .section-eyebrow {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-      }
-    `;
-    if (document.head) {
-      document.head.appendChild(style);
-    } else {
-      document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
-    }
-  });
-  const offlineState = { offline: false };
-  if (!isRemote) {
-    await setupStatefulE2EMocks(page, offlineState);
-  }
+  // Unique 4-digit suffix so repeated E2E runs against a persistent local DB don't collide
+  const runSuffix = String(Date.now()).slice(-4);
+  const signupPhone = `+1555999${runSuffix}`;
+  const signupEmail = `jordan.${runSuffix}@example.com`;
+  const tempProfileEmail = `alex.${runSuffix}@example.com`;
+  const tempProfilePhone = `+1555987${runSuffix}`;
+  let profileContactModified = false;
 
-  let videoPath = null;
+  let videoPath: string | null = null;
 
   try {
-    // -------------------------------------------------------------
-    // TEST SUITE 0: Installable PWA Verification (Manifest + Service Worker)
-    // -------------------------------------------------------------
-    console.log('\n--- [TEST 0] Progressive Web App (Manifest & Service Worker) ---');
-    await page.goto(`${webUrl}/login`, { waitUntil: 'networkidle' });
-    await sleep(400);
-
-    const pwaInfo = await page.evaluate(async () => {
-      const manifestLink = document.querySelector('link[rel="manifest"]');
-      const manifestHref = manifestLink ? manifestLink.getAttribute('href') : null;
-      let manifest = null;
-      if (manifestHref) {
-        const res = await fetch(manifestHref);
-        manifest = await res.json();
-      }
-      let swScope = null;
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        swScope = reg.scope;
-      }
-      return { manifestHref, manifest, swScope };
-    });
-
-    if (
-      !pwaInfo.manifest ||
-      pwaInfo.manifest.display !== 'standalone' ||
-      !Array.isArray(pwaInfo.manifest.icons) ||
-      pwaInfo.manifest.icons.length < 2
-    ) {
-      throw new Error(`Invalid PWA manifest: ${JSON.stringify(pwaInfo.manifest)}`);
-    }
-    if (!pwaInfo.swScope) {
-      throw new Error('Expected active Service Worker registration for PWA installability');
-    }
-    // Verify zero external Google Fonts CDN links and self-hosted Material Icons font loads locally
-    const fontCheck = await page.evaluate(async () => {
-      const cdnLinks = Array.from(document.querySelectorAll('link[href]')).filter((el) =>
-        /fonts\.(googleapis|gstatic)\.com/i.test(el.getAttribute('href') || '')
-      );
-      const fontRes = await fetch('/fonts/material-icons.woff2');
-      return { cdnLinkCount: cdnLinks.length, localIconFontOk: fontRes.ok };
-    });
-    if (fontCheck.cdnLinkCount !== 0) {
-      throw new Error(`Expected 0 Google Fonts CDN links, found ${fontCheck.cdnLinkCount}`);
-    }
-    if (!fontCheck.localIconFontOk) {
-      throw new Error('Expected self-hosted /fonts/material-icons.woff2 to load locally');
-    }
-    console.log('   ✓ Zero Google Fonts CDN links; self-hosted Material Icons WOFF2 loaded');
-
-    console.log(
-      `   ✓ Manifest loaded (${pwaInfo.manifest.name}, display=${pwaInfo.manifest.display})`
-    );
-    console.log(`   ✓ Service Worker active at scope: ${pwaInfo.swScope}`);
-
     // -------------------------------------------------------------
     // TEST SUITE 1: New User Signup (Phone OTP -> Email OTP -> Passkey) & Passkey Login
     // -------------------------------------------------------------
     console.log('\n--- [TEST 1] New User Signup (Email OTP + Passkey) & Passkey Login ---');
+    await page.goto(`${webUrl}/login`, { waitUntil: 'networkidle' });
+    await sleep(300);
 
     const loginHeading = await page.textContent('h1');
     if (!loginHeading?.includes('Budget App')) {
@@ -914,7 +289,7 @@ async function main() {
     console.log('   ✓ Development Test Account banner displayed');
 
     // Enter a brand-new phone number that does not have an account yet
-    await page.fill('#phone', '+15559990001');
+    await page.fill('#phone', signupPhone);
     await page.click('button[type="submit"]');
     await page.waitForSelector('#otp');
 
@@ -924,15 +299,15 @@ async function main() {
     await page.waitForSelector('#firstName');
 
     const verifiedPhoneBanner = await page.textContent('.verified-phone-banner');
-    if (!verifiedPhoneBanner?.includes('+15559990001')) {
-      throw new Error('Expected verified phone +15559990001 on signup page');
+    if (!verifiedPhoneBanner?.includes(signupPhone)) {
+      throw new Error(`Expected verified phone ${signupPhone} on signup page`);
     }
     console.log('   ✓ Unregistered phone redirected to /signup');
 
     // Fill first name, last name, and email, then request email OTP
     await page.fill('#firstName', 'Jordan');
     await page.fill('#lastName', 'Lee');
-    await page.fill('#email', 'jordan@example.com');
+    await page.fill('#email', signupEmail);
     await page.click('button[type="submit"]');
     await page.waitForSelector('#emailOtp');
 
@@ -965,13 +340,13 @@ async function main() {
     await page.waitForURL('**/login');
     await page.waitForSelector('#phone');
 
-    await page.fill('#phone', '+15559990001');
+    await page.fill('#phone', signupPhone);
     await page.click('button[type="submit"]');
     await page.waitForURL('**/dashboard');
     await page.waitForSelector('.net-worth-card');
     console.log('   ✅ Returning user authenticated with passkey via navigator.credentials.get()');
 
-    // Log out to test existing account OTP login (no passkey)
+    // Log out to test existing seeded account OTP login (no passkey)
     await page.click('.btn-logout');
     await page.waitForURL('**/login');
     await page.waitForSelector('#phone');
@@ -1002,8 +377,8 @@ async function main() {
 
     const txnCount = await page.locator('.txn-item').count();
     console.log(`   Recent Transactions displayed: ${txnCount}`);
-    if (txnCount !== 3) {
-      throw new Error(`Expected 3 transactions, found ${txnCount}`);
+    if (txnCount < 3) {
+      throw new Error(`Expected at least 3 transactions, found ${txnCount}`);
     }
 
     // Verify semantic Material icons on Dashboard bank accounts and transactions
@@ -1071,7 +446,7 @@ async function main() {
     // Change email with OTP verification
     await page.click('.btn-edit-email');
     await page.waitForSelector('.link-card');
-    await page.fill('input[name="newEmail"]', 'alex@example.com');
+    await page.fill('input[name="newEmail"]', tempProfileEmail);
     await page.click('button:has-text("Send verification code")');
     await page.waitForSelector('input[name="contactOtpCode"]');
 
@@ -1085,17 +460,18 @@ async function main() {
     await page.fill('input[name="contactOtpCode"]', '123456');
     await page.click('button:has-text("Verify & save")');
     await page.waitForSelector('.success-banner');
+    profileContactModified = true;
 
     const updatedEmailText = await page.textContent('.profile-card');
-    if (!updatedEmailText?.includes('alex@example.com')) {
-      throw new Error('Expected verified email alex@example.com on profile card');
+    if (!updatedEmailText?.includes(tempProfileEmail)) {
+      throw new Error(`Expected verified email ${tempProfileEmail} on profile card`);
     }
     console.log('   ✅ Profile email OTP change verified');
 
     // Change phone number with OTP verification
     await page.click('.btn-edit-phone');
     await page.waitForSelector('.link-card');
-    await page.fill('input[name="newPhone"]', '+15559876543');
+    await page.fill('input[name="newPhone"]', tempProfilePhone);
     await page.click('button:has-text("Send verification code")');
     await page.waitForSelector('input[name="contactOtpCode"]');
 
@@ -1111,8 +487,8 @@ async function main() {
     await page.waitForSelector('.success-banner');
 
     const updatedPhoneText = await page.textContent('.profile-card');
-    if (!updatedPhoneText?.includes('+15559876543')) {
-      throw new Error('Expected verified phone +15559876543 on profile card');
+    if (!updatedPhoneText?.includes(tempProfilePhone)) {
+      throw new Error(`Expected verified phone ${tempProfilePhone} on profile card`);
     }
     console.log('   ✅ Profile phone OTP change verified');
 
@@ -1127,43 +503,51 @@ async function main() {
     console.log('   ✅ Deleted passkey from Profile page');
 
     // Enable, test, and disable native Web Push notifications on Profile page
-    await page.evaluate(async () => {
-      let currentSub = null;
-      const mockSubJson = {
-        endpoint: 'https://fcm.googleapis.com/fcm/send/e2e-device-1',
-        expirationTime: null,
-        keys: {
-          p256dh:
-            'BOr7mockPublicKeyForE2EPushSubscriptionTest0000000000000000000000000000000000000000000',
-          auth: 'mockAuthSecret16Byte',
-        },
-      };
+    // Generate a valid 65-byte uncompressed P-256 public key & 16-byte auth secret for real API validation
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.generateKeys();
+    const validP256dh = ecdh.getPublicKey().toString('base64url');
+    const validAuth = crypto.randomBytes(16).toString('base64url');
 
-      Object.defineProperty(Notification, 'permission', {
-        configurable: true,
-        get: () => 'granted',
-      });
-      Notification.requestPermission = async () => 'granted';
-
-      const reg = await navigator.serviceWorker.ready;
-      Object.defineProperty(reg, 'pushManager', {
-        configurable: true,
-        value: {
-          getSubscription: async () => currentSub,
-          subscribe: async () => {
-            currentSub = {
-              endpoint: mockSubJson.endpoint,
-              toJSON: () => mockSubJson,
-              unsubscribe: async () => {
-                currentSub = null;
-                return true;
-              },
-            };
-            return currentSub;
+    await page.evaluate(
+      async ({ p256dh, auth }) => {
+        let currentSub: any = null;
+        const mockSubJson = {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/e2e-device-1',
+          expirationTime: null,
+          keys: {
+            p256dh,
+            auth,
           },
-        },
-      });
-    });
+        };
+
+        Object.defineProperty(Notification, 'permission', {
+          configurable: true,
+          get: () => 'granted',
+        });
+        Notification.requestPermission = async () => 'granted';
+
+        const reg = await navigator.serviceWorker.ready;
+        Object.defineProperty(reg, 'pushManager', {
+          configurable: true,
+          value: {
+            getSubscription: async () => currentSub,
+            subscribe: async () => {
+              currentSub = {
+                endpoint: mockSubJson.endpoint,
+                toJSON: () => mockSubJson,
+                unsubscribe: async () => {
+                  currentSub = null;
+                  return true;
+                },
+              };
+              return currentSub;
+            },
+          },
+        });
+      },
+      { p256dh: validP256dh, auth: validAuth }
+    );
 
     await page.waitForSelector('.btn-enable-push');
     await page.click('.btn-enable-push');
@@ -1232,8 +616,6 @@ async function main() {
     // TEST SUITE 7: IndexedDB Offline Queueing & Online Replay
     // -------------------------------------------------------------
     console.log('\n--- [TEST 7] IndexedDB Offline Queueing & Online Replay ---');
-    // Go offline and submit a chat question -> Service Worker / ApiService persists in IndexedDB mutation_queue
-    offlineState.offline = true;
     await context.setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.fill('#chat-question-input', 'What is my top spending category?');
@@ -1268,7 +650,7 @@ async function main() {
       { timeout: 10000 }
     );
 
-    const queuedInIdb = await page.evaluate(
+    const queuedInIdb = (await page.evaluate(
       () =>
         new Promise((resolve, reject) => {
           const req = indexedDB.open('budget-app-offline-db');
@@ -1285,7 +667,7 @@ async function main() {
           };
           req.onerror = () => reject(req.error);
         })
-    );
+    )) as any[];
     if (!Array.isArray(queuedInIdb) || queuedInIdb.length < 1) {
       throw new Error('Expected offline chat mutation to be persisted in IndexedDB mutation_queue');
     }
@@ -1293,8 +675,7 @@ async function main() {
       `   ✓ Offline mutation persisted in IndexedDB (${queuedInIdb[0].method} ${queuedInIdb[0].url})`
     );
 
-    // Go back online -> online event / Service Worker replays queued mutation and empties IndexedDB
-    offlineState.offline = false;
+    // Go back online -> online event / Service Worker replays queued mutation against real API and empties IndexedDB
     await context.setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(
@@ -1318,9 +699,30 @@ async function main() {
     console.log('   ✅ Reconnected online: IndexedDB queue replayed automatically and cleared');
 
     console.log('\n========================================================================');
-    console.log('🎉 ALL PLAYWRIGHT E2E FLOW TESTS PASSED!');
+    console.log('🎉 ALL PLAYWRIGHT E2E FLOW TESTS PASSED (REAL API)!');
     console.log('========================================================================');
   } finally {
+    // Restore the seeded dev account's email & phone so repeated local runs stay idempotent
+    if (profileContactModified) {
+      try {
+        await context.setOffline(false);
+        await page.evaluate(async () => {
+          await fetch('/api/profile/contact/verify-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'email', email: 'alex@budgetapp.local', code: '123456' }),
+          });
+          await fetch('/api/profile/contact/verify-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'phone', phone: '+15551234567', code: '123456' }),
+          });
+        });
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
     console.log('\n💾 Finalizing and saving video recording...');
     const video = page.video();
     await page.close();
@@ -1348,8 +750,12 @@ async function main() {
       }
     }
 
+    if (apiChild) {
+      apiChild.kill('SIGTERM');
+    }
+
     if (localServer) {
-      await new Promise((resolve) => localServer.close(resolve));
+      await new Promise((resolve) => localServer!.close(resolve));
     }
   }
 

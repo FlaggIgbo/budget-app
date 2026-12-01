@@ -1,5 +1,30 @@
+import type { Plaid } from 'plaid';
 import envConfigModule = require('../../config/env.config');
 const { getPlaidEnvironment } = envConfigModule;
+
+type PlaidAccountInput = Omit<Partial<Plaid.AccountBase>, 'balances'> & {
+  id?: string;
+  last_four?: string;
+  balances?: Partial<Plaid.AccountBalance>;
+};
+
+type PlaidTransactionInput = Omit<Partial<Plaid.Transaction>, 'personal_finance_category'> & {
+  id?: string;
+  description?: string;
+  personal_finance_category?: Partial<Plaid.PersonalFinanceCategory> | null;
+  details?: { category?: string };
+};
+
+interface NormalizedPlaidAccount {
+  id?: string;
+  account_id?: string;
+  name: string;
+  last_four: string;
+  type: Plaid.AccountType | string;
+  subtype: Plaid.AccountSubtype | string;
+  balances: Partial<Plaid.AccountBalance>;
+  institution?: { name?: string };
+}
 
 // ============================================================================
 // PLAID API ADAPTER
@@ -50,8 +75,16 @@ function getConnectConfig() {
 
 // Make an authenticated POST request to the Plaid API using native fetch()
 async function plaidRequest(endpoint, body: Record<string, any> = {}) {
-  const clientId = process.env.PLAID_CLIENT_ID || '';
-  const secret = process.env.PLAID_SECRET || '';
+  const clientId = (process.env.PLAID_CLIENT_ID || '').trim();
+  const secret = (process.env.PLAID_SECRET || '').trim();
+
+  if (!clientId || !secret || clientId.startsWith('your_') || secret.startsWith('your_')) {
+    const err: any = new Error(
+      'Plaid API credentials are not configured. Set real PLAID_CLIENT_ID and PLAID_SECRET values in server/.env (from https://dashboard.plaid.com/developers/keys).'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
 
   if (!clientId || !secret) {
     throw new Error('Plaid credentials (PLAID_CLIENT_ID and PLAID_SECRET) are required.');
@@ -101,20 +134,20 @@ async function plaidRequest(endpoint, body: Record<string, any> = {}) {
 }
 
 // Normalize a Plaid account object into the shape expected by the app
-function normalizeAccount(plaidAccount) {
+function normalizeAccount(plaidAccount: PlaidAccountInput): NormalizedPlaidAccount {
   return {
     id: plaidAccount.account_id || plaidAccount.id,
     account_id: plaidAccount.account_id || plaidAccount.id,
     name: plaidAccount.name || plaidAccount.official_name || 'Account',
     last_four: plaidAccount.mask || plaidAccount.last_four || '',
-    type: plaidAccount.type || 'depository',
-    subtype: plaidAccount.subtype || '',
+    type: (plaidAccount.type || 'depository') as Plaid.AccountType | string,
+    subtype: (plaidAccount.subtype || '') as Plaid.AccountSubtype | string,
     balances: plaidAccount.balances || {},
   };
 }
 
 // Format human-readable category from Plaid's personal_finance_category or legacy category array
-function formatPlaidCategory(txn) {
+function formatPlaidCategory(txn: PlaidTransactionInput) {
   if (txn.personal_finance_category?.primary) {
     return txn.personal_finance_category.primary
       .toLowerCase()
@@ -131,11 +164,12 @@ function formatPlaidCategory(txn) {
 // Normalize a Plaid transaction object.
 // In Plaid, positive amounts are expenses (outflows) and negative amounts are income (inflows).
 // Our app stores income as positive (+) and expenses as negative (-).
-function normalizeTransaction(txn) {
-  const rawAmount = parseFloat(txn.amount) || 0;
+function normalizeTransaction(txn: PlaidTransactionInput) {
+  const rawAmount = parseFloat(String(txn.amount ?? 0)) || 0;
   return {
     id: txn.transaction_id || txn.id,
     transaction_id: txn.transaction_id || txn.id,
+    pending_transaction_id: txn.pending_transaction_id || null,
     account_id: txn.account_id,
     date: txn.date || txn.authorized_date,
     description: txn.merchant_name || txn.name || txn.description || 'Transaction',
@@ -145,7 +179,7 @@ function normalizeTransaction(txn) {
 }
 
 // Create a Link token for Plaid Link initialization in the browser
-async function createLinkToken(userId) {
+async function createLinkToken(userId): Promise<Plaid.LinkTokenCreateResponse> {
   const config = getConnectConfig();
   const webhookUrl = (process.env.PLAID_WEBHOOK_URL || '').trim();
   return await plaidRequest('/link/token/create', {
@@ -167,15 +201,15 @@ async function getWebhookVerificationKey(keyId) {
 }
 
 // Exchange a Plaid Link public_token for a permanent access_token and item_id
-async function exchangePublicToken(publicToken) {
+async function exchangePublicToken(publicToken): Promise<Plaid.ItemPublicTokenExchangeResponse> {
   return await plaidRequest('/item/public_token/exchange', {
     public_token: publicToken,
   });
 }
 
 // Fetch accounts (and included balances) for an Item
-async function getAccounts(accessToken) {
-  const response = await plaidRequest('/accounts/get', {
+async function getAccounts(accessToken): Promise<NormalizedPlaidAccount[]> {
+  const response: { accounts?: Plaid.AccountBase[] } = await plaidRequest('/accounts/get', {
     access_token: accessToken,
   });
   const accounts = Array.isArray(response?.accounts) ? response.accounts : [];
@@ -217,7 +251,10 @@ async function syncTransactions(accessToken, cursor = null, count = 250) {
     body.cursor = cursor;
   }
 
-  const response = await plaidRequest('/transactions/sync', body);
+  const response: Partial<Plaid.TransactionsSyncResponse> = await plaidRequest(
+    '/transactions/sync',
+    body
+  );
   const added = Array.isArray(response?.added) ? response.added.map(normalizeTransaction) : [];
   const modified = Array.isArray(response?.modified)
     ? response.modified.map(normalizeTransaction)

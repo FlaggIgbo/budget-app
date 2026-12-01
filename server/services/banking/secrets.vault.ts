@@ -1,5 +1,9 @@
 import crypto = require('crypto');
 import db = require('../../models');
+import envConfigModule = require('../../config/env.config');
+const { getEnvConfig } = envConfigModule;
+
+const DEFAULT_DEV_ENCRYPTION_KEY = 'budget-app-default-encryption-key';
 
 // ============================================================================
 // SECRETS VAULT
@@ -8,8 +12,25 @@ import db = require('../../models');
 
 // Step 1: Turn our secret string into a 32-byte key for AES-256 encryption
 function getEncryptionKey() {
-  const rawSecret = process.env.TOKEN_ENCRYPTION_KEY || 'budget-app-default-encryption-key';
-  return crypto.createHash('sha256').update(rawSecret).digest();
+  const rawSecret = (process.env.TOKEN_ENCRYPTION_KEY || '').trim();
+  const isPlaceholder =
+    !rawSecret ||
+    rawSecret === DEFAULT_DEV_ENCRYPTION_KEY ||
+    rawSecret.startsWith('your-') ||
+    rawSecret.startsWith('your_');
+
+  if (getEnvConfig().isProduction) {
+    if (isPlaceholder || rawSecret.length < 32) {
+      throw new Error(
+        'TOKEN_ENCRYPTION_KEY must be set to a non-placeholder secret of at least 32 characters in production.'
+      );
+    }
+  }
+
+  return crypto
+    .createHash('sha256')
+    .update(rawSecret || DEFAULT_DEV_ENCRYPTION_KEY)
+    .digest();
 }
 
 // Step 2: Encrypt a plain access_token before saving it to the database

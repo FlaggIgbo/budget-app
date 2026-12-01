@@ -1,69 +1,95 @@
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
+import logger = require('./logger.service');
 
 // ============================================================================
-// SENTRY ERROR & ISSUE LOGGING SERVICE (STUB)
+// BETTER STACK SRE ERROR & ISSUE LOGGING SERVICE (https://betterstack.com/)
 // Centralizes exception and message reporting across the backend server.
+// Automatically correlates events with session_id, user_id, and request_id
+// via logger.service and forwards structured logs to Better Stack when
+// BETTERSTACK_SOURCE_TOKEN is configured.
+// (Retains legacy `initSentry` export name for existing callers.)
 // ============================================================================
 
 let initialized = false;
 const capturedEvents = [];
 
-// Initialize Sentry SDK when SENTRY_DSN is provided
-function initSentry() {
-  const { sentryDsn, appEnv } = getEnvConfig();
-  if (!sentryDsn) {
-    return { initialized: false, environment: appEnv };
+// Initialize Better Stack error & telemetry reporting when BETTERSTACK_SOURCE_TOKEN is provided
+function initBetterStack() {
+  const { betterStackSourceToken, betterStackIngestingHost, appEnv } = getEnvConfig();
+  if (!betterStackSourceToken) {
+    return { initialized: false, provider: 'betterstack', environment: appEnv };
   }
 
-  // TODO: Install `@sentry/node` and initialize Sentry here:
-  // Sentry.init({
-  //   dsn: sentryDsn,
-  //   environment: appEnv,
-  //   tracesSampleRate: appEnv === 'production' ? 0.2 : 1.0,
-  // });
   initialized = true;
-  return { initialized: true, environment: appEnv };
+  return {
+    initialized: true,
+    provider: 'betterstack',
+    ingestingHost: betterStackIngestingHost,
+    environment: appEnv,
+  };
 }
 
-// Report an unhandled or caught exception to Sentry
+// Report an unhandled or caught exception to Better Stack (with session_id & user_id context)
 function captureException(error, context: Record<string, any> = {}) {
+  const logCtx = logger.getLogContext();
+  const enrichedContext = {
+    session_id: context.session_id ?? context.sessionId ?? logCtx.session_id ?? null,
+    user_id: context.user_id ?? context.userId ?? logCtx.user_id ?? null,
+    request_id: context.request_id ?? context.requestId ?? logCtx.request_id ?? null,
+    ...context,
+  };
+
   const event = {
     type: 'exception',
+    provider: 'betterstack',
     message: error?.message || String(error),
     stack: error?.stack || null,
-    context,
+    context: enrichedContext,
     timestamp: new Date().toISOString(),
   };
 
   capturedEvents.push(event);
 
-  // TODO: Forward exception to Sentry in production:
-  // if (initialized) {
-  //   Sentry.withScope((scope) => {
-  //     scope.setExtras(context);
-  //     Sentry.captureException(error);
-  //   });
-  // }
+  logger.error(event.message, {
+    event: 'captured_exception',
+    stack: event.stack,
+    ...enrichedContext,
+  });
+
   return event;
 }
 
-// Log an informational or warning issue to Sentry
-function captureMessage(message, level = 'info', context: Record<string, any> = {}) {
+// Log an informational or warning issue to Better Stack (with session_id & user_id context)
+function captureMessage(
+  message,
+  level: 'debug' | 'info' | 'warn' | 'error' = 'info',
+  context: Record<string, any> = {}
+) {
+  const logCtx = logger.getLogContext();
+  const enrichedContext = {
+    session_id: context.session_id ?? context.sessionId ?? logCtx.session_id ?? null,
+    user_id: context.user_id ?? context.userId ?? logCtx.user_id ?? null,
+    request_id: context.request_id ?? context.requestId ?? logCtx.request_id ?? null,
+    ...context,
+  };
+
   const event = {
     type: 'message',
+    provider: 'betterstack',
     level,
     message,
-    context,
+    context: enrichedContext,
     timestamp: new Date().toISOString(),
   };
 
   capturedEvents.push(event);
 
-  // TODO: Forward message to Sentry:
-  // if (initialized) {
-  //   Sentry.captureMessage(message, { level, extra: context });
-  // }
+  logger.emit(level, message, {
+    event: 'captured_message',
+    ...enrichedContext,
+  });
+
   return event;
 }
 
@@ -76,7 +102,8 @@ function clearCapturedEvents() {
 }
 
 export = {
-  initSentry,
+  initBetterStack,
+  initSentry: initBetterStack,
   captureException,
   captureMessage,
   getCapturedEvents,

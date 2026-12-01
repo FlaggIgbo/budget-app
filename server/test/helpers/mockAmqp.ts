@@ -191,6 +191,17 @@ export function createMockAmqpBroker() {
       }));
     },
 
+    // Simulate RabbitMQ TTL expiry dead-lettering a message from a retry queue to its target queue
+    requeueNext(sourceQueueName: string, targetQueueName: string): boolean {
+      const source = queues.get(sourceQueueName);
+      if (!source || source.messages.length === 0) {
+        return false;
+      }
+      const msg = source.messages.shift()!;
+      channel.sendToQueue(targetQueueName, msg.content, msg.properties);
+      return true;
+    },
+
     reset() {
       publishedEvents.length = 0;
       for (const q of queues.values()) {

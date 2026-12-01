@@ -426,21 +426,36 @@ describe('PostgreSQL PushSubscription Storage, RabbitMQ Push Queue & Self-Healin
       { maxRetries: 2 }
     );
 
-    // Attempt 0 -> requeued as attempt 1
+    // Attempt 0 -> routed to RabbitMQ TTL retry delay queue as attempt 1 (1000ms backoff)
     assert.strictEqual(await mockAmqp.drainNext(pushQueue.PUSH_QUEUE_NAME), true);
-    let queued = mockAmqp.getQueueMessages(pushQueue.PUSH_QUEUE_NAME);
-    assert.strictEqual(queued.length, 1);
-    assert.strictEqual(queued[0].json.payload.attempt, 1);
+    let retryQueued = mockAmqp.getQueueMessages(pushQueue.PUSH_RETRY_QUEUE_NAME);
+    assert.strictEqual(retryQueued.length, 1);
+    assert.strictEqual(retryQueued[0].json.payload.attempt, 1);
+    assert.strictEqual(retryQueued[0].properties.expiration, '1000');
 
-    // Attempt 1 -> requeued as attempt 2
+    // Simulate RabbitMQ dead-lettering the expired retry message back to PUSH_QUEUE_NAME
+    assert.strictEqual(
+      mockAmqp.requeueNext(pushQueue.PUSH_RETRY_QUEUE_NAME, pushQueue.PUSH_QUEUE_NAME),
+      true
+    );
+
+    // Attempt 1 -> routed to RabbitMQ TTL retry delay queue as attempt 2 (2000ms backoff)
     assert.strictEqual(await mockAmqp.drainNext(pushQueue.PUSH_QUEUE_NAME), true);
-    queued = mockAmqp.getQueueMessages(pushQueue.PUSH_QUEUE_NAME);
-    assert.strictEqual(queued.length, 1);
-    assert.strictEqual(queued[0].json.payload.attempt, 2);
+    retryQueued = mockAmqp.getQueueMessages(pushQueue.PUSH_RETRY_QUEUE_NAME);
+    assert.strictEqual(retryQueued.length, 1);
+    assert.strictEqual(retryQueued[0].json.payload.attempt, 2);
+    assert.strictEqual(retryQueued[0].properties.expiration, '2000');
+
+    // Simulate RabbitMQ dead-lettering attempt 2 back to PUSH_QUEUE_NAME
+    assert.strictEqual(
+      mockAmqp.requeueNext(pushQueue.PUSH_RETRY_QUEUE_NAME, pushQueue.PUSH_QUEUE_NAME),
+      true
+    );
 
     // Attempt 2 -> retries exhausted -> routed to RabbitMQ DLQ
     assert.strictEqual(await mockAmqp.drainNext(pushQueue.PUSH_QUEUE_NAME), true);
     assert.strictEqual(mockAmqp.getQueueMessages(pushQueue.PUSH_QUEUE_NAME).length, 0);
+    assert.strictEqual(mockAmqp.getQueueMessages(pushQueue.PUSH_RETRY_QUEUE_NAME).length, 0);
     const dlqMsgs = mockAmqp.getQueueMessages(pushQueue.PUSH_DLQ_NAME);
     assert.strictEqual(dlqMsgs.length, 1);
     assert.strictEqual(dlqMsgs[0].json.queue, pushQueue.PUSH_DLQ_NAME);

@@ -18,12 +18,14 @@ A personal budgeting web application for tracking net worth, cash flow, spending
 - **Cache & Sessions**: Redis
 - **Background Jobs**: RabbitMQ
 - **Object Storage**: MinIO (local dev) / Cloudflare R2 (production)
-- **Integrations**: Plaid (banking), Gemini (AI chat), Web Push, optional Sentry error tracking
+- **Observability & SRE**: Better Stack (hosted logs/errors with `session_id` correlation), optional local Grafana + Prometheus + Loki + Alloy stack (`npm run sre:up`)
+- **Integrations**: Plaid (banking), Gemini (AI chat), Web Push (checking deposit & sync alerts)
 
 ## Project Structure
 
-- [`client/`](./client/README.md) — Angular frontend application
-- [`server/`](./server/README.md) — Express REST API, background workers, and database models
+- [`client/`](./client/README.md) — Angular frontend application (PWA + Vercel Edge Middleware)
+- [`server/`](./server/README.md) — Express REST API, background workers, transactional outbox relay, and database models
+- [`localhost-sre/`](./localhost-sre/) — Local SRE observability configs (Grafana dashboard, Prometheus, Loki, Alloy)
 - [`screenshots/`](./screenshots/README.md) — Playwright visual regression baselines
 
 ## Quick Start
@@ -62,18 +64,22 @@ App runs at `http://localhost:4200`.
 
 ## Test Login (Sandbox)
 
-In local development mode, use these test credentials on the login page:
+In local development mode, two test accounts are automatically seeded (both use OTP code **`123456`**):
 
-- **Phone**: `+15551234567`
-- **Code**: `123456`
+| Account | Phone | OTP | Seeded Data |
+|---------|-------|-----|-------------|
+| **Alex Demo** (`alex@budgetapp.local`) | `+15551234567` | `123456` | Pre-seeded with Chase & Amex accounts + 3 months of transactions |
+| **Taylor Plaid** (`taylor@budgetapp.local`) | `+15551234568` | `123456` | Empty (no bank accounts or transactions) — forces Plaid Link connection |
 
 ## Common Commands
 
 Run from the repository root:
 
 ```bash
+npm run sre:up        # Start local Grafana (:3000), Prometheus (:9090), Loki (:3100), and Alloy
+npm run sre:down      # Stop local SRE observability containers
 npm test              # Run server and client unit tests
-npm run test:e2e      # Run Playwright end-to-end browser flow
+npm run test:e2e      # Run Playwright E2E flow against the real local Express API
 npm run screenshots   # Regenerate component and page screenshot baselines
 npm run lint          # Lint server and client code
 npm run format        # Format files with Prettier
@@ -81,12 +87,18 @@ npm run format        # Format files with Prettier
 
 ## TODO / Roadmap
 
+- [ ] **Hosted Free-Tier Infrastructure Migration (Neon, Upstash, CloudAMQP)**
+  - **PostgreSQL**: Use **Neon** for hosted PostgreSQL.
+  - **Redis**: Use **Upstash** for hosted Redis (OTP codes and session TTLs).
+  - **RabbitMQ**: Use **CloudAMQP** for hosted RabbitMQ (bank sync and Web Push event consumers).
+  - **Vercel Preview -> Render Dev**: Configure `API_PROXY_TARGET` in Vercel Preview environment variables to point to the Render development backend URL.
+
 - [ ] **Automated Bank-to-Budget Sync & Zero-Downtime Rule Engine**
   - **Overview**: Ingest real bank/credit card transactions automatically, run deduplication, and classify them into budget buckets.
   - **Daily Utility**: Connect to bank aggregation webhooks/APIs, normalize raw merchant strings (e.g., `"TST* NOMANS LIC NY"` &rarr; `"Nomans"`, `"Dining Out"`), and push structured events into the database.
   - **System Design Concepts**:
     - **Idempotent Write Pipeline**: Content-hash deduplication (`account_id` + `amount` + `raw_date` + `merchant_pattern`) to prevent duplicate postings from re-delivered or out-of-order webhooks.
-    - **Outbox Pattern & Async Enrichment**: Commit raw transaction payloads to an append-only log before dispatching to asynchronous categorization workers.
+    - **Outbox Pattern & Async Enrichment**: Transactional outbox (`outbox_events` + relay worker) is implemented for bank sync events; next step is committing raw transaction payloads to an append-only log for asynchronous categorization workers.
     - **Dynamic Rule Engine**: Editable categorization rules (merchant matching, price thresholds, split categories) that re-evaluate transactions without service restarts.
 
 ---

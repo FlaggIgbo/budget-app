@@ -7,6 +7,8 @@
     "prepare": "husky",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down",
+    "sre:up": "docker compose --profile sre up -d grafana prometheus loki alloy",
+    "sre:down": "docker compose --profile sre stop grafana prometheus loki alloy",
     "install:all": "cd server && npm install && cd ../client && npm install",
     "format": "prettier --write \"**/*.{js,ts,html,json,scss,css}\"",
     "lint": "npm run lint:server && npm run lint:client",
