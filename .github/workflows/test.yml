@@ -107,4 +107,5 @@ jobs:
         with:
           name: playwright-e2e-recording
           path: recordings/e2e-flow.webm
+          retention-days: 7
           if-no-files-found: ignore

@@ -268,6 +268,7 @@ async function main() {
   let profileContactModified = false;
 
   let videoPath: string | null = null;
+  let testFailed = false;
 
   try {
     // -------------------------------------------------------------
@@ -701,6 +702,9 @@ async function main() {
     console.log('\n========================================================================');
     console.log('🎉 ALL PLAYWRIGHT E2E FLOW TESTS PASSED (REAL API)!');
     console.log('========================================================================');
+  } catch (err) {
+    testFailed = true;
+    throw err;
   } finally {
     // Restore the seeded dev account's email & phone so repeated local runs stay idempotent
     if (profileContactModified) {
@@ -723,7 +727,7 @@ async function main() {
       }
     }
 
-    console.log('\n💾 Finalizing and saving video recording...');
+    const retainVideo = testFailed || process.env.KEEP_VIDEO === 'true';
     const video = page.video();
     await page.close();
     await context.close();
@@ -731,22 +735,23 @@ async function main() {
 
     if (video) {
       const origVideoPath = await video.path();
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const targetVideoPath = path.join(DOWNLOADS_DIR, `budget-app-e2e-${timestamp}.webm`);
-      try {
-        fs.copyFileSync(origVideoPath, targetVideoPath);
-        videoPath = targetVideoPath;
-        console.log(`📹 Video recording saved to: ${targetVideoPath}`);
-      } catch {
-        videoPath = origVideoPath;
-      }
-
-      const repoVideoPath = path.join(RECORDINGS_DIR, 'e2e-flow.webm');
-      try {
-        fs.copyFileSync(origVideoPath, repoVideoPath);
-        console.log(`📹 Repository recording updated: ${repoVideoPath}`);
-      } catch {
-        // Ignore copy error
+      if (retainVideo) {
+        console.log('\n💾 Retaining failure video recording...');
+        const repoVideoPath = path.join(RECORDINGS_DIR, 'e2e-flow.webm');
+        try {
+          fs.copyFileSync(origVideoPath, repoVideoPath);
+          videoPath = repoVideoPath;
+          console.log(`📹 Failure recording saved to: ${repoVideoPath}`);
+        } catch {
+          videoPath = origVideoPath;
+        }
+      } else {
+        // retain-on-failure: delete temporary recording when all assertions pass
+        try {
+          fs.unlinkSync(origVideoPath);
+        } catch {
+          // Ignore cleanup error
+        }
       }
     }
 

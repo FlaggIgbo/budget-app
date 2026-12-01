@@ -32,5 +32,8 @@ client/dist/
 # Server
 server/uploads/
 
+# Playwright recordings (uploaded as CI artifacts on failure instead of committed to git)
+recordings/
+
 # Internal docs (never commit)
 docs/internal/
