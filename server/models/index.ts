@@ -5,6 +5,7 @@ import defineEnrollment = require('./Enrollment');
 import defineAccount = require('./Account');
 import defineTransaction = require('./Transaction');
 import definePushSubscription = require('./PushSubscription');
+import defineOutboxEvent = require('./OutboxEvent');
 
 // Connect to database
 const isRemoteUrl =
@@ -42,6 +43,7 @@ interface Db {
   Account: AnyModel;
   Transaction: AnyModel;
   PushSubscription: AnyModel;
+  OutboxEvent: AnyModel;
 }
 
 // Load models (auth sessions are stored in Redis with a 1-hour TTL)
@@ -53,6 +55,7 @@ const db: Db = {
   Account: defineAccount(sequelize),
   Transaction: defineTransaction(sequelize),
   PushSubscription: definePushSubscription(sequelize),
+  OutboxEvent: defineOutboxEvent(sequelize),
 };
 
 // Link models together with cascade delete on disconnect

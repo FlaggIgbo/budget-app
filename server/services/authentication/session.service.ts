@@ -4,6 +4,7 @@ import { createClient } from 'redis';
 import db = require('../../models');
 import eventBus = require('../events/eventBus.service');
 import queueService = require('../jobs/queue.service');
+import logger = require('../infrastructure/logger.service');
 
 // ============================================================================
 // REDIS SESSION SERVICE
@@ -12,6 +13,7 @@ import queueService = require('../jobs/queue.service');
 // ============================================================================
 
 const SESSION_PREFIX = 'session:';
+const COOKIE_NAME = 'session';
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60; // 1 hour (3,600 seconds)
 
 let redisClient = null;
@@ -21,12 +23,31 @@ function generateToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+// Non-secret opaque session identifier safe for structured logs & SRE user-flow analytics
+function generateSessionId() {
+  return `sess_${crypto.randomUUID()}`;
+}
+
+function deriveLegacySessionId(token: string) {
+  return `sess_${crypto.createHash('sha256').update(token).digest('hex').slice(0, 16)}`;
+}
+
 function getSessionKey(token) {
   return SESSION_PREFIX + token;
 }
 
 function getSessionTtlSeconds() {
   return parseInt(process.env.SESSION_TTL_SECONDS || String(DEFAULT_SESSION_TTL_SECONDS), 10);
+}
+
+function getSessionCookieOptions(ttlSeconds = getSessionTtlSeconds()) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    maxAge: ttlSeconds * 1000,
+    path: '/',
+  };
 }
 
 // Get or connect to Redis client (falls back to in-memory store in test environment if not mocked)
@@ -57,6 +78,13 @@ async function getClient() {
       del: async (key) => {
         memoryFallbackStore.delete(key);
       },
+      expire: async (key, ttlSeconds) => {
+        const entry = memoryFallbackStore.get(key);
+        if (!entry) return 0;
+        entry.ttl = ttlSeconds;
+        entry.expiresAt = Date.now() + ttlSeconds * 1000;
+        return 1;
+      },
     };
   }
 
@@ -85,12 +113,16 @@ async function issueSessionForUser(user) {
   }
 
   const token = generateToken();
+  const sessionId = generateSessionId();
   const ttlSeconds = getSessionTtlSeconds();
   const client = await getClient();
 
-  await client.set(getSessionKey(token), JSON.stringify({ userId: user.id }), {
+  await client.set(getSessionKey(token), JSON.stringify({ userId: user.id, sessionId }), {
     EX: ttlSeconds,
   });
+
+  logger.updateLogContext({ session_id: sessionId, user_id: user.id });
+  logger.info('session_issued', { session_id: sessionId, user_id: user.id });
 
   // Emit high-priority `user.logged_in` domain event onto RabbitMQ
   try {
@@ -98,9 +130,10 @@ async function issueSessionForUser(user) {
       eventBus.DomainEvents.USER_LOGGED_IN,
       {
         userId: user.id,
+        sessionId,
         source: 'login',
       },
-      { priority: queueService.PRIORITY_HIGH }
+      { priority: queueService.SyncJobPriority.High }
     );
   } catch {
     // Allow login to succeed even if RabbitMQ is unreachable
@@ -108,6 +141,7 @@ async function issueSessionForUser(user) {
 
   return {
     token,
+    sessionId,
     ttlSeconds,
     user: db.User.toPublicUser(user),
   };
@@ -169,11 +203,25 @@ async function verifySessionToken(token): Promise<ServiceResult> {
     return { error: 'Invalid session', status: 401 };
   }
 
+  // Sliding inactivity window: refresh Redis session TTL on every verified request
+  const sessionKey = getSessionKey(token);
+  const ttlSeconds = getSessionTtlSeconds();
+  if (typeof client.expire === 'function') {
+    await client.expire(sessionKey, ttlSeconds);
+  } else {
+    await client.set(sessionKey, rawSession, { EX: ttlSeconds });
+  }
+
+  const sessionId = parsed.sessionId || deriveLegacySessionId(token);
+  logger.updateLogContext({ session_id: sessionId, user_id: user.id });
+
   return {
     user,
     session: {
+      sessionId,
       token,
       userId: user.id,
+      ttlSeconds,
     },
   };
 }
@@ -188,10 +236,13 @@ async function revokeSession(token) {
 
 export = {
   SESSION_PREFIX,
+  COOKIE_NAME,
   DEFAULT_SESSION_TTL_SECONDS,
   generateToken,
+  generateSessionId,
   getSessionKey,
   getSessionTtlSeconds,
+  getSessionCookieOptions,
   getClient,
   setClient,
   issueSessionForUser,

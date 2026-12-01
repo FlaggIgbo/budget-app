@@ -24,6 +24,24 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      rabbitmq:
+        image: rabbitmq:3
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - uses: actions/checkout@v4
@@ -31,8 +49,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
+
+      - name: Install root deps
+        run: npm ci
 
       - name: Install server deps
         run: cd server && npm ci
@@ -40,13 +61,16 @@ jobs:
       - name: Install client deps
         run: cd client && npm ci
 
+      - name: Lint server and client
+        run: npm run lint
+
       - name: Typecheck server
         run: cd server && npm run typecheck
 
       - name: Run server tests
         env:
           NODE_ENV: test
-          TELLER_ENVIRONMENT: sandbox
+          PLAID_ENV: sandbox
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/budget_app_test
           DB_HOST: localhost
           DB_PORT: 5432
@@ -60,3 +84,28 @@ jobs:
 
       - name: Build client
         run: cd client && npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        env:
+          CI: 'true'
+          DOWNLOADS_DIR: /tmp/playwright-recordings
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: budget_app_test
+          REDIS_URL: redis://localhost:6379
+          RABBITMQ_URL: amqp://guest:guest@localhost:5672
+        run: npm run test:e2e
+
+      - name: Upload Playwright E2E recording on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-recording
+          path: recordings/e2e-flow.webm
+          retention-days: 7
+          if-no-files-found: ignore

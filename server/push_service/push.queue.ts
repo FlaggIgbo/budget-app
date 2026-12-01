@@ -15,14 +15,18 @@ import sentryService = require('../services/infrastructure/sentry.service');
 // ============================================================================
 
 const PUSH_QUEUE_NAME = 'budget_app.push_notifications';
+const PUSH_RETRY_QUEUE_NAME = 'budget_app.push_notifications.retry';
 const PUSH_DLQ_NAME = 'budget_app.push_notifications.dlq';
 const PUSH_MAX_RETRIES = 3;
 
 const SUBSCRIBED_ROUTING_KEYS = [
   eventBus.DomainEvents.BANK_SYNC_COMPLETED,
+  eventBus.DomainEvents.BANK_CHECKING_DEPOSIT_DETECTED,
   eventBus.DomainEvents.PLAID_ITEM_ERROR,
   eventBus.DomainEvents.PUSH_NOTIFICATION_REQUESTED,
 ];
+
+const CHECKING_DEPOSIT_DEDUPE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
 
 // Publish a `push.notification.requested` domain event onto RabbitMQ
 async function enqueuePushNotificationJob(userId, notification, options: Record<string, any> = {}) {
@@ -83,6 +87,45 @@ function mapEventToPushJob(envelope) {
       maxRetries: Number.isInteger(payload.maxRetries) ? payload.maxRetries : PUSH_MAX_RETRIES,
       targetEndpoints: Array.isArray(payload.targetEndpoints) ? payload.targetEndpoints : null,
       urgency: 'normal',
+    };
+  }
+
+  if (envelope?.type === eventBus.DomainEvents.BANK_CHECKING_DEPOSIT_DETECTED) {
+    const amount = Number(payload.amount) || 0;
+    if (!payload.userId || amount <= 0) {
+      return null;
+    }
+    const accountName = payload.accountName || 'Checking Account';
+    const description = payload.description || 'Deposit';
+    const formattedAmount = amount.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const txnKey = payload.transactionId || envelope.id;
+    return {
+      id: envelope.id,
+      queue: PUSH_QUEUE_NAME,
+      userId: payload.userId,
+      source: 'bank:checking_deposit',
+      notification: {
+        title: `Money added to ${accountName}`,
+        body: `+$${formattedAmount} — ${description}`,
+        url: '/dashboard',
+        tag: `budget-app-checking-deposit-${txnKey}`,
+        icon: '/icons/icon-192x192.png',
+        data: {
+          enrollmentId: payload.enrollmentId || null,
+          accountId: payload.accountId || null,
+          transactionId: payload.transactionId || null,
+          amount,
+        },
+      },
+      dedupeKey: `checking_deposit:${txnKey}`,
+      dedupeTtlSeconds: CHECKING_DEPOSIT_DEDUPE_TTL_SECONDS,
+      attempt: Number.isInteger(payload.attempt) ? payload.attempt : 0,
+      maxRetries: Number.isInteger(payload.maxRetries) ? payload.maxRetries : PUSH_MAX_RETRIES,
+      targetEndpoints: Array.isArray(payload.targetEndpoints) ? payload.targetEndpoints : null,
+      urgency: 'high',
     };
   }
 
@@ -159,6 +202,7 @@ async function handlePushEvent(envelope, ch) {
     const maxRetries = Number.isInteger(job.maxRetries) ? job.maxRetries : PUSH_MAX_RETRIES;
 
     if (nextAttempt <= maxRetries) {
+      const backoffMs = Math.min(60000, 1000 * 2 ** (nextAttempt - 1));
       const retryEnvelope = {
         id: job.id,
         type: eventBus.DomainEvents.PUSH_NOTIFICATION_REQUESTED,
@@ -167,21 +211,32 @@ async function handlePushEvent(envelope, ch) {
           ...job,
           attempt: nextAttempt,
           targetEndpoints: retryEndpoints,
-          backoffMs: Math.min(60000, 1000 * 2 ** (nextAttempt - 1)),
+          backoffMs,
           requeuedAt: new Date().toISOString(),
         },
       };
 
-      ch.sendToQueue(PUSH_QUEUE_NAME, Buffer.from(JSON.stringify(retryEnvelope)), {
+      // Route through the TTL+DLX retry delay queue so RabbitMQ enforces backoffMs
+      // before dead-lettering the message back to PUSH_QUEUE_NAME
+      await ch.assertQueue(PUSH_RETRY_QUEUE_NAME, {
+        durable: true,
+        arguments: {
+          'x-dead-letter-exchange': '',
+          'x-dead-letter-routing-key': PUSH_QUEUE_NAME,
+        },
+      });
+      ch.sendToQueue(PUSH_RETRY_QUEUE_NAME, Buffer.from(JSON.stringify(retryEnvelope)), {
         persistent: true,
         contentType: 'application/json',
         messageId: job.id,
+        expiration: String(backoffMs),
       });
 
       return {
         ...result,
         status: 'requeued',
         nextAttempt,
+        backoffMs,
       };
     }
 
@@ -246,6 +301,7 @@ function getPushQueueConfig() {
 
 export = {
   PUSH_QUEUE_NAME,
+  PUSH_RETRY_QUEUE_NAME,
   PUSH_DLQ_NAME,
   PUSH_MAX_RETRIES,
   SUBSCRIBED_ROUTING_KEYS,

@@ -8,7 +8,8 @@ This directory documents key architectural, infrastructural, and data engineerin
 |--------|------|-------|--------|
 | [0001](./0001-record-architecture-decisions.md) | 2026-11-24 | Record Architecture Decisions | Accepted |
 | [0002](./0002-core-application-architecture.md) | 2026-11-28 | Core Application Architecture: Web Push API, Event-Driven Plaid Webhooks, RabbitMQ Event Bus, and Redis Session Management | Accepted (Updated) |
-| *0003* | *YYYY-MM-DD* | *[Proposed Decision Title]* | *Proposed* |
+| [0003](./0003-sync-idempotency-and-transactional-outbox.md) | 2026-11-30 | Bank Sync Idempotency, Transactional Outbox, and Checking Deposit Alerts | Accepted |
+| [0004](./0004-observability-sre-and-deployment-routing.md) | 2026-11-30 | Observability / SRE Stack, Vercel Preview Routing, and Real-API CI E2E | Accepted |
 
 ## ADR Lifecycle
 

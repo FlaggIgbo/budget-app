@@ -9,18 +9,21 @@ import sentryService = require('../infrastructure/sentry.service');
 // RABBITMQ BANK SYNC CONSUMER & QUEUE SERVICE
 // Subscribes `budget_app.bank_sync_jobs` (priority queue) to domain events on
 // the `budget_app.events` topic exchange:
-//   - `user.logged_in` (PRIORITY_HIGH = 10)
-//   - `plaid.webhook.sync_updates_available` (PRIORITY_WEBHOOK = 5)
-//   - `bank.enrollment.created` (PRIORITY_HIGH = 10)
-//   - `bank.sync.requested` (PRIORITY_NORMAL = 1)
+//   - `user.logged_in` (SyncJobPriority.High = 10)
+//   - `plaid.webhook.sync_updates_available` (SyncJobPriority.Webhook = 5)
+//   - `bank.enrollment.created` (SyncJobPriority.High = 10)
+//   - `bank.sync.requested` (SyncJobPriority.Normal = 1)
 // Emits `bank.sync.completed` onto the event bus upon completion without any
 // direct coupling to the push notification service.
 // ============================================================================
 
+enum SyncJobPriority {
+  Normal = 1, // Triggered by manual/explicit sync requests
+  Webhook = 5, // Triggered by Plaid webhooks (SYNC_UPDATES_AVAILABLE, etc.)
+  High = 10, // Triggered immediately upon user login or new bank enrollment
+}
+
 const SYNC_QUEUE_NAME = 'budget_app.bank_sync_jobs';
-const PRIORITY_HIGH = 10; // Triggered immediately upon user login or new bank enrollment
-const PRIORITY_WEBHOOK = 5; // Triggered by Plaid webhooks (SYNC_UPDATES_AVAILABLE, etc.)
-const PRIORITY_NORMAL = 1; // Triggered by manual/explicit sync requests
 
 const SUBSCRIBED_ROUTING_KEYS = [
   eventBus.DomainEvents.USER_LOGGED_IN,
@@ -32,14 +35,14 @@ const SUBSCRIBED_ROUTING_KEYS = [
 // Publish a `bank.sync.requested` domain event onto RabbitMQ
 async function enqueueUserSyncJob(userId, options: Record<string, any> = {}) {
   const source = options.source || 'manual';
-  const priority =
+  const priority: SyncJobPriority =
     typeof options.priority === 'number'
       ? options.priority
       : source === 'login' || source === 'enrollment'
-        ? PRIORITY_HIGH
+        ? SyncJobPriority.High
         : source === 'plaid_webhook'
-          ? PRIORITY_WEBHOOK
-          : PRIORITY_NORMAL;
+          ? SyncJobPriority.Webhook
+          : SyncJobPriority.Normal;
 
   return await eventBus.publishEvent(
     eventBus.DomainEvents.BANK_SYNC_REQUESTED,
@@ -122,7 +125,7 @@ async function startSyncConsumer() {
     },
     {
       prefetch: 5,
-      arguments: { 'x-max-priority': PRIORITY_HIGH },
+      arguments: { 'x-max-priority': SyncJobPriority.High },
     }
   );
 }
@@ -134,15 +137,13 @@ function getQueueConfig() {
     exchangeName: eventBus.EVENTS_EXCHANGE,
     queueName: SYNC_QUEUE_NAME,
     routingKeys: [...SUBSCRIBED_ROUTING_KEYS],
-    maxPriority: PRIORITY_HIGH,
+    maxPriority: SyncJobPriority.High,
   };
 }
 
 export = {
   SYNC_QUEUE_NAME,
-  PRIORITY_HIGH,
-  PRIORITY_WEBHOOK,
-  PRIORITY_NORMAL,
+  SyncJobPriority,
   SUBSCRIBED_ROUTING_KEYS,
   enqueueUserSyncJob,
   handleSyncEvent,

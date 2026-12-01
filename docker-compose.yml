@@ -78,7 +78,85 @@ services:
       exit 0;
       "
 
+  # ----------------------------------------------------------------------------
+  # Optional Local SRE Observability Stack (`npm run sre:up` / `--profile sre`)
+  # - Grafana:    http://localhost:3000 (admin / admin)
+  # - Prometheus: http://localhost:9090 (scrapes Express API on host:4000/metrics)
+  # - Loki:       http://localhost:3100 (receives Docker + Express session_id logs)
+  # - Alloy:      http://localhost:12345 (auto-discovers Docker container logs)
+  # ----------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: budget-app-sre-grafana
+    profiles: ['sre']
+    ports:
+      - '3000:3000'
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./localhost-sre/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: budget-app-sre-prometheus
+    profiles: ['sre']
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./localhost-sre/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.0
+    container_name: budget-app-sre-loki
+    profiles: ['sre']
+    ports:
+      - '127.0.0.1:3100:3100'
+    volumes:
+      - ./localhost-sre/loki/loki.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+    command:
+      - -config.file=/etc/loki/config.yml
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: budget-app-sre-alloy
+    profiles: ['sre']
+    ports:
+      - '127.0.0.1:12345:12345'
+    volumes:
+      - ./localhost-sre/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    depends_on:
+      - loki
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   rabbitmq_data:
   minio_data:
+  grafana_data:
+  prometheus_data:
+  loki_data:
+  alloy_data:

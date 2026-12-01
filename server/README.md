@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-The API runs on `http://localhost:4000` by default. See `.env.example` for all environment variables and optional integrations (Plaid, Gemini, SMTP, Twilio, Web Push VAPID keys, Sentry).
+The API runs on `http://localhost:4000` by default. See `.env.example` for all environment variables and optional integrations (Plaid, Gemini, SMTP, Twilio, Web Push VAPID keys, Better Stack, and local Loki).
 
 ## Scripts
 
@@ -24,7 +24,7 @@ npm test        # Run Node test suite
 
 ## API Overview
 
-Routes are organized by domain under `routes/` (plus public runtime config at `GET /api/config` in `app.ts`):
+Routes are organized by domain under `routes/` (plus public runtime config at `GET /api/config` and Prometheus metrics at `GET /metrics` in `app.ts`):
 
 - **System** (`routes/index.routes.ts`) — Health check and service status
 - **Authentication** (`routes/auth.routes.ts`) — Phone/email OTP, signup, sessions, and WebAuthn passkeys

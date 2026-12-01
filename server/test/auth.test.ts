@@ -515,7 +515,7 @@ describe('Auth API (Phone OTP, Passkey WebAuthn, Signup Flow, Redis 1h Sessions,
       const loginEvents = mockAmqp.getPublishedEvents(eventBus.DomainEvents.USER_LOGGED_IN);
       assert.strictEqual(loginEvents.length, 1);
       assert.strictEqual(loginEvents[0].envelope.payload.userId, persisted.id);
-      assert.strictEqual(loginEvents[0].properties.priority, queueService.PRIORITY_HIGH);
+      assert.strictEqual(loginEvents[0].properties.priority, queueService.SyncJobPriority.High);
     });
 
     it('allows skipping passkey creation during signup when skipPasskey is true after an error', async () => {
@@ -582,7 +582,7 @@ describe('Auth API (Phone OTP, Passkey WebAuthn, Signup Flow, Redis 1h Sessions,
       assert.strictEqual(loginEvents.length, 1);
       assert.strictEqual(loginEvents[0].envelope.payload.userId, existingUser.id);
       assert.strictEqual(loginEvents[0].envelope.payload.source, 'login');
-      assert.strictEqual(loginEvents[0].properties.priority, queueService.PRIORITY_HIGH);
+      assert.strictEqual(loginEvents[0].properties.priority, queueService.SyncJobPriority.High);
 
       const syncQueueMsgs = mockAmqp.getQueueMessages(queueService.SYNC_QUEUE_NAME);
       assert.strictEqual(syncQueueMsgs.length, 1);

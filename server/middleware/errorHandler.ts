@@ -1,14 +1,22 @@
 import sentryService = require('../services/infrastructure/sentry.service');
+import logger = require('../services/infrastructure/logger.service');
 
-// Catch any errors, report to Sentry stub, and send error response
+// Catch any errors, report to Sentry & Better Stack logger with session_id, and send error response
 const errorHandler = (err, req, res, _next) => {
-  sentryService.captureException(err, {
-    path: req?.path,
-    method: req?.method,
-    userId: req?.user?.id || null,
-  });
+  const ctx = logger.getLogContext();
+  const sessionId = req?.session?.sessionId || ctx.session_id || null;
+  const userId = req?.user?.id || ctx.user_id || null;
+  const requestId = req?.requestId || ctx.request_id || null;
 
-  console.error(err.message || err);
+  sentryService.captureException(err, {
+    event: 'unhandled_error',
+    path: req?.originalUrl || req?.path,
+    method: req?.method,
+    status_code: err.statusCode || 500,
+    userId,
+    sessionId,
+    requestId,
+  });
 
   const statusCode = err.statusCode || 500;
   res.status(statusCode).json({

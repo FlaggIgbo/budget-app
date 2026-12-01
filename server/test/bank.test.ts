@@ -158,7 +158,7 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
     );
     assert.strictEqual(enrollmentEvents.length, 1);
     assert.strictEqual(enrollmentEvents[0].envelope.payload.enrollmentId, 'enr_async_1');
-    assert.strictEqual(enrollmentEvents[0].properties.priority, queueService.PRIORITY_HIGH);
+    assert.strictEqual(enrollmentEvents[0].properties.priority, queueService.SyncJobPriority.High);
 
     // GET-backed service methods must read strictly from PostgreSQL without triggering lazy Plaid syncs
     const accounts = await bankService.listStoredAccounts(testUser.id);
@@ -215,7 +215,8 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
   });
 
   it('computes dashboard summary and filters transactions per institution', async () => {
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
     await db.Transaction.create({
       transactionId: 'txn_income_1',
@@ -362,31 +363,31 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
   });
 
   it('prioritizes login events ahead of Plaid webhooks and manual sync requests in RabbitMQ priority queue', async () => {
-    // 1. Manual sync request (PRIORITY_NORMAL = 1)
+    // 1. Manual sync request (SyncJobPriority.Normal = 1)
     await queueService.enqueueUserSyncJob(testUser.id, { source: 'manual' });
 
-    // 2. Plaid webhook event (PRIORITY_WEBHOOK = 5)
+    // 2. Plaid webhook event (SyncJobPriority.Webhook = 5)
     await eventBus.publishEvent(
       eventBus.DomainEvents.PLAID_SYNC_UPDATES_AVAILABLE,
       { userId: testUser.id, enrollmentId: 'enr_1', source: 'plaid_webhook' },
-      { priority: queueService.PRIORITY_WEBHOOK }
+      { priority: queueService.SyncJobPriority.Webhook }
     );
 
-    // 3. Login event (PRIORITY_HIGH = 10)
+    // 3. Login event (SyncJobPriority.High = 10)
     await eventBus.publishEvent(
       eventBus.DomainEvents.USER_LOGGED_IN,
       { userId: testUser.id, source: 'login' },
-      { priority: queueService.PRIORITY_HIGH }
+      { priority: queueService.SyncJobPriority.High }
     );
 
     const queued = mockAmqp.getQueueMessages(queueService.SYNC_QUEUE_NAME);
     assert.strictEqual(queued.length, 3);
     assert.strictEqual(queued[0].json.type, eventBus.DomainEvents.USER_LOGGED_IN);
-    assert.strictEqual(queued[0].properties.priority, queueService.PRIORITY_HIGH);
+    assert.strictEqual(queued[0].properties.priority, queueService.SyncJobPriority.High);
     assert.strictEqual(queued[1].json.type, eventBus.DomainEvents.PLAID_SYNC_UPDATES_AVAILABLE);
-    assert.strictEqual(queued[1].properties.priority, queueService.PRIORITY_WEBHOOK);
+    assert.strictEqual(queued[1].properties.priority, queueService.SyncJobPriority.Webhook);
     assert.strictEqual(queued[2].json.type, eventBus.DomainEvents.BANK_SYNC_REQUESTED);
-    assert.strictEqual(queued[2].properties.priority, queueService.PRIORITY_NORMAL);
+    assert.strictEqual(queued[2].properties.priority, queueService.SyncJobPriority.Normal);
   });
 
   it('combines PostgreSQL financial data and MinIO/R2 statement storage in LLM chat assistant stub', async () => {

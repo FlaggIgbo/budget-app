@@ -4,6 +4,7 @@ import db = require('./models');
 import sandboxModule = require('./seed/sandbox');
 const { seedSandboxUser } = sandboxModule;
 import eventBus = require('./services/events/eventBus.service');
+import outboxRelay = require('./services/events/outbox.relay');
 import queueService = require('./services/jobs/queue.service');
 import pushServiceModule = require('./push_service');
 const { pushQueue } = pushServiceModule;
@@ -56,7 +57,10 @@ db.sequelize
     try {
       await queueService.startSyncConsumer();
       await pushQueue.startPushConsumer();
-      console.log('RabbitMQ event consumers started (bank sync & push notifications).');
+      outboxRelay.startOutboxRelay();
+      console.log(
+        'RabbitMQ event consumers & transactional outbox relay started (bank sync & push notifications).'
+      );
     } catch (err) {
       console.error('Failed to start RabbitMQ consumers:', err.message);
     }
@@ -72,6 +76,7 @@ const server = app.listen(PORT, () => {
 });
 
 async function shutdown() {
+  outboxRelay.stopOutboxRelay();
   await eventBus.close();
   server.close(() => process.exit(0));
 }
