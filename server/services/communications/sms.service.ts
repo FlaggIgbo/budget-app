@@ -40,7 +40,7 @@ async function postTwilioForm(url: string, params: Record<string, string>) {
   });
 
   const rawText = await response.text();
-  let payload: Record<string, any> | null = null;
+  let payload: Record<string, any> | null;
   try {
     payload = rawText ? JSON.parse(rawText) : null;
   } catch {
