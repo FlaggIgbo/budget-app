@@ -9,14 +9,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './services/auth.service';
+import { PostHogService } from './services/posthog.service';
 import { SentryService, SentryErrorHandler } from './services/sentry.service';
 
 import { routes } from './app.routes';
 
 // Initialize Sentry stub and check if the user is logged in when the app starts
-function initializeApp(auth: AuthService, sentry: SentryService) {
+function initializeApp(auth: AuthService, posthog: PostHogService, sentry: SentryService) {
   return () => {
     sentry.initSentry();
+    posthog.init();
     return firstValueFrom(auth.checkSession());
   };
 }
@@ -34,7 +36,7 @@ export const appConfig: ApplicationConfig = {
     {
       provide: APP_INITIALIZER,
       useFactory: initializeApp,
-      deps: [AuthService, SentryService],
+      deps: [AuthService, PostHogService, SentryService],
       multi: true,
     },
   ],

@@ -1,5 +1,6 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, inject } from '@angular/core';
 import { ApiService } from './api.service';
+import { PostHogService } from './posthog.service';
 import {
   PasskeyCreationOptionsJSON,
   PasskeyRequestOptionsJSON,
@@ -62,7 +63,16 @@ export class AuthService {
   pendingSignup = this.pendingSignupSignal.asReadonly();
   passkeyWarning = this.passkeyWarningSignal.asReadonly();
 
-  constructor(private api: ApiService) {}
+  private readonly api = inject(ApiService);
+  private readonly posthog = inject(PostHogService);
+
+  private setAuthenticatedUser(user: User): void {
+    this.userSignal.set(user);
+    this.posthog.identify(user.id, {
+      email: user.email,
+      name: `${user.firstName} ${user.lastName}`.trim(),
+    });
+  }
 
   private loadPendingSignup(): PendingSignup | null {
     try {
@@ -139,7 +149,7 @@ export class AuthService {
   checkSession(): Observable<User | null> {
     return this.api.get<{ user: User }>('/auth/me').pipe(
       tap((res) => {
-        this.userSignal.set(res.user);
+        this.setAuthenticatedUser(res.user);
         this.loadedSignal.set(true);
       }),
       map((res) => res.user),
@@ -171,7 +181,8 @@ export class AuthService {
           if (res.ok && res.user) {
             this.savePendingSignup(null);
             this.clearPasskeyWarning();
-            this.userSignal.set(res.user);
+            this.setAuthenticatedUser(res.user);
+            this.posthog.capture('sign_in_completed', { sign_in_method: 'passkey' });
           }
         })
       );
@@ -194,7 +205,8 @@ export class AuthService {
           });
         } else if (res.ok && res.user) {
           this.savePendingSignup(null);
-          this.userSignal.set(res.user);
+          this.setAuthenticatedUser(res.user);
+          this.posthog.capture('sign_in_completed', { sign_in_method: 'sms_otp' });
         }
       })
     );
@@ -255,7 +267,8 @@ export class AuthService {
           if (res.ok && res.user) {
             this.savePendingSignup(null);
             this.clearPasskeyWarning();
-            this.userSignal.set(res.user);
+            this.setAuthenticatedUser(res.user);
+            this.posthog.capture('signup_completed', { passkey_created: true });
           }
         })
       );
@@ -273,7 +286,8 @@ export class AuthService {
         tap((res) => {
           if (res.ok && res.user) {
             this.savePendingSignup(null);
-            this.userSignal.set(res.user);
+            this.setAuthenticatedUser(res.user);
+            this.posthog.capture('signup_completed', { passkey_created: false });
           }
         })
       );
@@ -296,6 +310,7 @@ export class AuthService {
   logout(): Observable<{ ok: boolean }> {
     return this.api.post<{ ok: boolean }>('/auth/logout', {}).pipe(
       tap(() => {
+        this.posthog.reset();
         this.userSignal.set(null);
         this.savePendingSignup(null);
         this.clearPasskeyWarning();

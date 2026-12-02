@@ -14,6 +14,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { UserService, UserProfile } from '../../services/user.service';
 import { WebAuthnService } from '../../services/webauthn.service';
 import { PushNotificationService } from '../../services/push-notification.service';
+import { PostHogService } from '../../services/posthog.service';
 import {
   EmailValidatorDirective,
   isValidEmail,
@@ -975,6 +976,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   constructor(
     private userService: UserService,
     private webauthn: WebAuthnService,
+    private posthog: PostHogService,
     public pushService: PushNotificationService
   ) {}
 
@@ -1098,6 +1100,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
     verify$.subscribe({
       next: (res) => {
+        this.posthog.capture('profile_contact_updated', { contact_type: target });
         this.profile.set(res.user);
         this.editingContact.set(null);
         this.editLoading.set(false);
@@ -1178,6 +1181,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
     try {
       const res = await firstValueFrom(this.userService.verifyPasskeyRegister(credential));
+      this.posthog.capture('passkey_added');
       this.profile.set(res.user);
       this.passkeyLoading.set(false);
       this.successMessage.set('Passkey added successfully.');

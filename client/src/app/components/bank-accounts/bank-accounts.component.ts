@@ -15,6 +15,7 @@ import {
   BankConfig,
 } from '../../services/bank.service';
 import { OfflineQueueService } from '../../services/offline-queue.service';
+import { PostHogService } from '../../services/posthog.service';
 import { getAccountIcon } from '../../utils/material-icons.util';
 
 @Component({
@@ -512,6 +513,7 @@ export class BankAccountsComponent implements OnInit {
   constructor(
     private bank: BankService,
     private offlineQueue: OfflineQueueService,
+    private posthog: PostHogService,
     destroyRef: DestroyRef
   ) {
     this.offlineQueue.replayed$.pipe(takeUntilDestroyed(destroyRef)).subscribe((result) => {
@@ -603,6 +605,7 @@ export class BankAccountsComponent implements OnInit {
             // store encrypted access_token in Secrets Vault, and run Sync Worker
             this.bank.exchangeToken(publicToken, institutionId, institutionName).subscribe({
               next: () => {
+                this.posthog.capture('bank_account_linked');
                 this.loadEnrollments();
                 this.connecting.set(false);
               },
@@ -632,6 +635,9 @@ export class BankAccountsComponent implements OnInit {
 
     this.bank.deleteEnrollment(enrollmentId).subscribe({
       next: (res) => {
+        this.posthog.capture('bank_account_disconnected', {
+          queued: Boolean((res as unknown as { queued?: boolean })?.queued),
+        });
         if ((res as unknown as { queued?: boolean })?.queued) {
           this.enrollments.set(this.enrollments().filter((e) => e.enrollmentId !== enrollmentId));
         } else {

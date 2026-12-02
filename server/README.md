@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-The API runs on `http://localhost:4000` by default. See `.env.example` for all environment variables and optional integrations (Plaid, Gemini, SMTP, Twilio, Web Push VAPID keys, Better Stack, and local Loki).
+The API runs on `http://localhost:4000` by default. See `.env.example` for all environment variables and optional integrations (Plaid, Gemini, SMTP, Twilio, Web Push VAPID keys, and local Loki).
 
 ## Scripts
 

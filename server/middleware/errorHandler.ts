@@ -1,7 +1,7 @@
 import sentryService = require('../services/infrastructure/sentry.service');
 import logger = require('../services/infrastructure/logger.service');
 
-// Catch any errors, report to Sentry & Better Stack logger with session_id, and send error response
+// Catch any errors, report to Sentry & structured logger with session_id, and send error response
 const errorHandler = (err, req, res, _next) => {
   const ctx = logger.getLogContext();
   const sessionId = req?.session?.sessionId || ctx.session_id || null;

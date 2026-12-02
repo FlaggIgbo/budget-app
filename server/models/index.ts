@@ -1,3 +1,4 @@
+import '../config/loadEnv';
 import { Sequelize, Dialect } from 'sequelize';
 import dbConfig = require('../config/db.config');
 import defineUser = require('./User');

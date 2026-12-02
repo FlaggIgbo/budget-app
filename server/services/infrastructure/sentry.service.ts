@@ -3,34 +3,30 @@ const { getEnvConfig } = envConfigModule;
 import logger = require('./logger.service');
 
 // ============================================================================
-// BETTER STACK SRE ERROR & ISSUE LOGGING SERVICE (https://betterstack.com/)
+// ERROR & ISSUE LOGGING SERVICE
 // Centralizes exception and message reporting across the backend server.
 // Automatically correlates events with session_id, user_id, and request_id
-// via logger.service and forwards structured logs to Better Stack when
-// BETTERSTACK_SOURCE_TOKEN is configured.
-// (Retains legacy `initSentry` export name for existing callers.)
+// via logger.service.
 // ============================================================================
 
 let initialized = false;
 const capturedEvents = [];
 
-// Initialize Better Stack error & telemetry reporting when BETTERSTACK_SOURCE_TOKEN is provided
-function initBetterStack() {
-  const { betterStackSourceToken, betterStackIngestingHost, appEnv } = getEnvConfig();
-  if (!betterStackSourceToken) {
-    return { initialized: false, provider: 'betterstack', environment: appEnv };
+// Initialize error & telemetry reporting when SENTRY_DSN is provided
+function initSentry() {
+  const { sentryDsn, appEnv } = getEnvConfig();
+  if (!sentryDsn) {
+    return { initialized: false, environment: appEnv };
   }
 
   initialized = true;
   return {
     initialized: true,
-    provider: 'betterstack',
-    ingestingHost: betterStackIngestingHost,
     environment: appEnv,
   };
 }
 
-// Report an unhandled or caught exception to Better Stack (with session_id & user_id context)
+// Report an unhandled or caught exception (with session_id & user_id context)
 function captureException(error, context: Record<string, any> = {}) {
   const logCtx = logger.getLogContext();
   const enrichedContext = {
@@ -42,7 +38,6 @@ function captureException(error, context: Record<string, any> = {}) {
 
   const event = {
     type: 'exception',
-    provider: 'betterstack',
     message: error?.message || String(error),
     stack: error?.stack || null,
     context: enrichedContext,
@@ -60,7 +55,7 @@ function captureException(error, context: Record<string, any> = {}) {
   return event;
 }
 
-// Log an informational or warning issue to Better Stack (with session_id & user_id context)
+// Log an informational or warning issue (with session_id & user_id context)
 function captureMessage(
   message,
   level: 'debug' | 'info' | 'warn' | 'error' = 'info',
@@ -76,7 +71,6 @@ function captureMessage(
 
   const event = {
     type: 'message',
-    provider: 'betterstack',
     level,
     message,
     context: enrichedContext,
@@ -102,8 +96,7 @@ function clearCapturedEvents() {
 }
 
 export = {
-  initBetterStack,
-  initSentry: initBetterStack,
+  initSentry,
   captureException,
   captureMessage,
   getCapturedEvents,

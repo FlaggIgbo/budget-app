@@ -7,6 +7,8 @@ import eventBus = require('./services/events/eventBus.service');
 import outboxRelay = require('./services/events/outbox.relay');
 import queueService = require('./services/jobs/queue.service');
 import pushServiceModule = require('./push_service');
+import posthogAi = require('./services/infrastructure/posthog-ai.service');
+import posthogLogs = require('./services/infrastructure/posthog-logs.service');
 const { pushQueue } = pushServiceModule;
 
 // Ensure existing users tables gain passkey columns cleanly without destructive sync
@@ -54,6 +56,7 @@ db.sequelize
   .then(() => ensurePasskeyColumns())
   .then(async () => {
     console.log('Database synced.');
+    posthogLogs.emit('info', 'database_ready');
     try {
       await queueService.startSyncConsumer();
       await pushQueue.startPushConsumer();
@@ -61,8 +64,10 @@ db.sequelize
       console.log(
         'RabbitMQ event consumers & transactional outbox relay started (bank sync & push notifications).'
       );
+      posthogLogs.emit('info', 'background_consumers_ready');
     } catch (err) {
       console.error('Failed to start RabbitMQ consumers:', err.message);
+      posthogLogs.emit('error', 'background_consumers_start_failed');
     }
     return seedSandboxUser();
   })
@@ -73,11 +78,14 @@ db.sequelize
 const PORT = process.env.PORT || 4000;
 const server = app.listen(PORT, () => {
   console.log(`Server listening on port ${PORT}`);
+  posthogLogs.emit('info', 'server_listening', { port: Number(PORT) });
 });
 
 async function shutdown() {
   outboxRelay.stopOutboxRelay();
   await eventBus.close();
+  await posthogAi.shutdown();
+  await posthogLogs.shutdown();
   server.close(() => process.exit(0));
 }
 
