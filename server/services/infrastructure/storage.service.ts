@@ -1,6 +1,6 @@
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
-import sentryService = require('./sentry.service');
+import posthogErrors = require('./posthog-errors.service');
 
 // ============================================================================
 // OBJECT STORAGE SERVICE (MinIO in Local Dev / Cloudflare R2 in Production)
@@ -50,7 +50,7 @@ async function uploadBankStatement(userId, { institutionName, statementPeriod, f
       sizeBytes: buffer ? buffer.length : 0,
     };
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'storage.service',
       action: 'uploadBankStatement',
     });
@@ -75,7 +75,7 @@ async function listUserStatements(userId) {
       statements: [],
     };
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'storage.service',
       action: 'listUserStatements',
     });
@@ -100,7 +100,7 @@ async function getBankStatement(userId, statementKey) {
       content: null,
     };
   } catch (err) {
-    sentryService.captureException(err, { service: 'storage.service', action: 'getBankStatement' });
+    posthogErrors.captureException(err, { service: 'storage.service', action: 'getBankStatement' });
     throw err;
   }
 }

@@ -8,6 +8,7 @@ import outboxRelay = require('./services/events/outbox.relay');
 import queueService = require('./services/jobs/queue.service');
 import pushServiceModule = require('./push_service');
 import posthogAi = require('./services/infrastructure/posthog-ai.service');
+import posthogErrors = require('./services/infrastructure/posthog-errors.service');
 import posthogLogs = require('./services/infrastructure/posthog-logs.service');
 const { pushQueue } = pushServiceModule;
 
@@ -85,6 +86,7 @@ async function shutdown() {
   outboxRelay.stopOutboxRelay();
   await eventBus.close();
   await posthogAi.shutdown();
+  await posthogErrors.shutdown();
   await posthogLogs.shutdown();
   server.close(() => process.exit(0));
 }

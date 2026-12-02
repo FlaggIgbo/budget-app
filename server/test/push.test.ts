@@ -12,7 +12,7 @@ import { createMockAmqpBroker } from './helpers/mockAmqp';
 import pushServiceModule = require('../push_service');
 const { pushService, pushWorker, pushQueue } = pushServiceModule;
 import pushController = require('../controllers/push_service.controller');
-import sentryService = require('../services/infrastructure/sentry.service');
+import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // Helper: Generate a realistic browser PushSubscription.toJSON() + its private ECDH key
 function createMockBrowserPushSubscription(endpoint = 'https://fcm.googleapis.com/fcm/send/sub_1') {
@@ -275,7 +275,7 @@ describe('PostgreSQL PushSubscription Storage, RabbitMQ Push Queue & Self-Healin
     pushWorker.setClient(null);
     pushService.setFetchImpl(null);
     pushService.setDnsLookupImpl(null);
-    sentryService.clearCapturedEvents();
+    posthogErrors.clearCapturedEvents();
 
     db.PushSubscription.upsert = async (data) => {
       const existing = subsByEndpoint.get(data.endpoint);
@@ -459,7 +459,7 @@ describe('PostgreSQL PushSubscription Storage, RabbitMQ Push Queue & Self-Healin
     const dlqMsgs = mockAmqp.getQueueMessages(pushQueue.PUSH_DLQ_NAME);
     assert.strictEqual(dlqMsgs.length, 1);
     assert.strictEqual(dlqMsgs[0].json.queue, pushQueue.PUSH_DLQ_NAME);
-    assert.strictEqual(sentryService.getCapturedEvents().length, 1);
+    assert.strictEqual(posthogErrors.getCapturedEvents().length, 1);
   });
 
   it('deduplicates duplicate notification events via Redis TTL key', async () => {

@@ -2,7 +2,7 @@ import envConfigModule = require('../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import pushWorker = require('./push.worker');
 import eventBus = require('../services/events/eventBus.service');
-import sentryService = require('../services/infrastructure/sentry.service');
+import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
 // PUSH MICROSERVICE RABBITMQ CONSUMER & QUEUE (`budget_app.push_notifications`)
@@ -253,7 +253,7 @@ async function handlePushEvent(envelope, ch) {
       messageId: job.id,
     });
 
-    sentryService.captureException(
+    posthogErrors.captureException(
       new Error(`Push job ${job.id} exhausted ${maxRetries} retries and moved to DLQ`),
       {
         service: 'push_service.queue',

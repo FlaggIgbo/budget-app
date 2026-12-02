@@ -2,7 +2,7 @@ import crypto = require('crypto');
 import amqp = require('amqplib');
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 // ============================================================================
 // RABBITMQ DOMAIN EVENT BUS
@@ -177,7 +177,7 @@ async function getChannel(): Promise<any> {
 
       const conn = await amqp.connect(rabbitmqUrl);
       conn.on('error', (err) => {
-        sentryService.captureException(err, {
+        posthogErrors.captureException(err, {
           service: 'eventBus.service',
           action: 'connectionError',
         });
@@ -189,7 +189,7 @@ async function getChannel(): Promise<any> {
 
       const ch = await conn.createChannel();
       ch.on('error', (err) => {
-        sentryService.captureException(err, {
+        posthogErrors.captureException(err, {
           service: 'eventBus.service',
           action: 'channelError',
         });
@@ -241,7 +241,7 @@ async function publishEvent<T = Record<string, any>>(
     ch.publish(EVENTS_EXCHANGE, eventType, Buffer.from(JSON.stringify(envelope)), publishOpts);
     return envelope;
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'eventBus.service',
       action: 'publishEvent',
       eventType,
@@ -281,7 +281,7 @@ async function subscribeToEvents(
     try {
       envelope = JSON.parse(msg.content.toString('utf8'));
     } catch (parseErr) {
-      sentryService.captureException(parseErr, {
+      posthogErrors.captureException(parseErr, {
         service: 'eventBus.service',
         action: 'parseMessage',
         queueName,
@@ -296,7 +296,7 @@ async function subscribeToEvents(
         ch.ack(msg);
       }
     } catch (err) {
-      sentryService.captureException(err, {
+      posthogErrors.captureException(err, {
         service: 'eventBus.service',
         action: 'consumeHandler',
         queueName,

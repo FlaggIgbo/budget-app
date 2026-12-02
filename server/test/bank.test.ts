@@ -15,7 +15,7 @@ import pushServiceModule = require('../push_service');
 const { pushQueue } = pushServiceModule;
 import storageService = require('../services/infrastructure/storage.service');
 import llmService = require('../services/ai/llm.service');
-import sentryService = require('../services/infrastructure/sentry.service');
+import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 function toBase64Url(input: Buffer | string): string {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8');
@@ -407,12 +407,12 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
     assert.ok(chatRes.reply.includes('How should I budget?'));
   });
 
-  it('records exceptions in Sentry stub', () => {
-    sentryService.clearCapturedEvents();
-    sentryService.captureException(new Error('Test Sentry exception'), { component: 'bank.test' });
-    const events = sentryService.getCapturedEvents();
+  it('records exceptions in PostHog error tracker', () => {
+    posthogErrors.clearCapturedEvents();
+    posthogErrors.captureException(new Error('Test PostHog exception'), { component: 'bank.test' });
+    const events = posthogErrors.getCapturedEvents();
     assert.strictEqual(events.length, 1);
-    assert.strictEqual(events[0].message, 'Test Sentry exception');
+    assert.strictEqual(events[0].message, 'Test PostHog exception');
   });
 
   it('disconnects an institution and cascade deletes its accounts and transactions', async () => {

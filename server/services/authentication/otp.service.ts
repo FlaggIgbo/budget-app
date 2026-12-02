@@ -6,6 +6,7 @@ import envConfigModule = require('../../config/env.config');
 const { getAppEnvironment } = envConfigModule;
 import emailService = require('../communications/email.service');
 import smsService = require('../communications/sms.service');
+import logger = require('../infrastructure/logger.service');
 import sessionService = require('./session.service');
 import passkeyService = require('./passkey.service');
 
@@ -334,7 +335,61 @@ function parseEmailInput(input): ServiceResult {
   return { email };
 }
 
-// Request login/signup OTP via Phone SMS (Twilio)
+// Send phone OTP via Twilio Verify in production, or local Redis + customSmsSender in unit tests
+async function sendPhoneOtp(phone: string, scope = '') {
+  if (smsService.hasCustomSmsSender()) {
+    const code = generateCode();
+    await saveOtp(phone, code, DEFAULT_TTL_SECONDS, scope);
+    await smsService.sendOtpSms(phone, code);
+    return;
+  }
+
+  await smsService.sendVerificationSms(phone);
+}
+
+// Verify phone OTP via Twilio Verify in production, or Redis/sandbox in lower/test environments
+async function verifyPhoneOtpCode(phone: string, code: string, scope = ''): Promise<ServiceResult> {
+  if (!isSandboxMode() && !smsService.hasCustomSmsSender()) {
+    return await smsService.checkVerificationSms(phone, code);
+  }
+  return await verifyAndConsumeOtp(phone, code, scope);
+}
+
+// Send email OTP via Twilio Verify in production, falling back to SMTP + Redis on failure
+async function sendEmailOtp(email: string, scope = '') {
+  if (!emailService.hasCustomTransporter()) {
+    try {
+      await smsService.sendVerificationEmail(email);
+      await deleteOtp(email, scope);
+      return;
+    } catch (err: any) {
+      logger.warn('twilio_verify_email_failed_falling_back_to_smtp', {
+        error: err?.message || String(err),
+        scope: scope || 'default',
+      });
+    }
+  }
+
+  const code = generateCode();
+  await saveOtp(email, code, DEFAULT_TTL_SECONDS, scope);
+  await emailService.sendOtpEmail(email, code);
+}
+
+// Verify email OTP against Redis fallback/sandbox first, otherwise Twilio Verify
+async function verifyEmailOtpCode(email: string, code: string, scope = ''): Promise<ServiceResult> {
+  if (isSandboxMode() || emailService.hasCustomTransporter()) {
+    return await verifyAndConsumeOtp(email, code, scope);
+  }
+
+  const fallbackOtp = await getOtp(email, scope);
+  if (fallbackOtp !== null) {
+    return await verifyAndConsumeOtp(email, code, scope);
+  }
+
+  return await smsService.checkVerificationEmail(email, code);
+}
+
+// Request login/signup OTP via Phone SMS (Twilio Verify)
 async function requestOtp(input, options: { ip?: string } = {}): Promise<ServiceResult> {
   const parsed = parsePhoneInput(input);
   if (parsed.error) {
@@ -351,9 +406,7 @@ async function requestOtp(input, options: { ip?: string } = {}): Promise<Service
     return { ok: true, message: 'OTP sent (sandbox: use 123456)' };
   }
 
-  const code = generateCode();
-  await saveOtp(parsed.phone, code);
-  await smsService.sendOtpSms(parsed.phone, code);
+  await sendPhoneOtp(parsed.phone);
 
   return { ok: true, message: 'OTP sent' };
 }
@@ -372,7 +425,7 @@ async function verifyOtp(input, rawCode): Promise<ServiceResult> {
     return { error: 'OTP required', status: 400 };
   }
 
-  const verification = await verifyAndConsumeOtp(parsed.phone, code);
+  const verification = await verifyPhoneOtpCode(parsed.phone, code);
   if (verification.error) {
     return verification;
   }
@@ -427,9 +480,7 @@ async function requestSignupEmailOtp(signupToken, emailInput): Promise<ServiceRe
     return { ok: true, message: 'Verification code sent (sandbox: use 123456)' };
   }
 
-  const code = generateCode();
-  await saveOtp(parsed.email, code, DEFAULT_TTL_SECONDS, 'signup');
-  await emailService.sendOtpEmail(parsed.email, code);
+  await sendEmailOtp(parsed.email, 'signup');
 
   return { ok: true, message: 'Verification code sent' };
 }
@@ -481,7 +532,7 @@ async function verifySignupEmailOtp({
     return { error: 'Email address is already associated with another account', status: 409 };
   }
 
-  const verification = await verifyAndConsumeOtp(parsedEmail.email, code, 'signup');
+  const verification = await verifyEmailOtpCode(parsedEmail.email, code, 'signup');
   if (verification.error) {
     return verification;
   }
@@ -562,7 +613,7 @@ async function completeSignup({
       return { error: 'OTP required', status: 400 };
     }
 
-    const verification = await verifyAndConsumeOtp(verifiedEmail, code, 'signup');
+    const verification = await verifyEmailOtpCode(verifiedEmail, code, 'signup');
     if (verification.error) {
       return verification;
     }
@@ -681,9 +732,7 @@ async function requestContactOtp(
       return { ok: true, message: 'Verification code sent (sandbox: use 123456)' };
     }
 
-    const code = generateCode();
-    await saveOtp(parsed.value, code, DEFAULT_TTL_SECONDS, `contact:${userId}`);
-    await emailService.sendOtpEmail(parsed.value, code);
+    await sendEmailOtp(parsed.value, `contact:${userId}`);
 
     return { ok: true, message: 'Verification code sent' };
   }
@@ -710,9 +759,7 @@ async function requestContactOtp(
     return { ok: true, message: 'Verification code sent (sandbox: use 123456)' };
   }
 
-  const code = generateCode();
-  await saveOtp(parsed.value, code, DEFAULT_TTL_SECONDS, `contact:${userId}`);
-  await smsService.sendOtpSms(parsed.value, code);
+  await sendPhoneOtp(parsed.value, `contact:${userId}`);
 
   return { ok: true, message: 'Verification code sent' };
 }
@@ -762,7 +809,10 @@ async function verifyContactOtp(userId, input, rawCode): Promise<ServiceResult> 
   }
 
   const scope = `contact:${userId}`;
-  const verification = await verifyAndConsumeOtp(parsed.value, code, scope);
+  const verification =
+    parsed.type === 'phone'
+      ? await verifyPhoneOtpCode(parsed.value, code, scope)
+      : await verifyEmailOtpCode(parsed.value, code, scope);
   if (verification.error) {
     return verification;
   }

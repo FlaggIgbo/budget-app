@@ -1,7 +1,7 @@
 import { createClient } from 'redis';
 import db = require('../models');
 import pushService = require('./push.service');
-import sentryService = require('../services/infrastructure/sentry.service');
+import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
 // PUSH NOTIFICATION WORKER
@@ -85,7 +85,7 @@ async function claimDedupeKey(userId, dedupeKey, ttlSeconds = DEFAULT_DEDUPE_TTL
     return result === 'OK' || result === true;
   } catch (err) {
     // Fail open if Redis is unavailable so notifications still deliver
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'push.worker',
       action: 'claimDedupeKey',
       userId,
