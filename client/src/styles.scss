@@ -58,7 +58,7 @@ $app-font-stack:
   sans-serif;
 
 html {
-  color-scheme: light;
+  color-scheme: light dark;
   @include mat.theme(
     (
       color: (
@@ -77,21 +77,84 @@ html {
 :root {
   --app-font-family: #{$app-font-stack};
   --bg-gradient: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  --auth-bg:
+    radial-gradient(circle at 50% 20%, rgba(37, 99, 235, 0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  --toolbar-bg: rgba(255, 255, 255, 0.85);
+  --toolbar-border: rgba(226, 232, 240, 0.8);
   --card-bg: #ffffff;
   --card-border: #e2e8f0;
+  --card-border-subtle: rgba(226, 232, 240, 0.9);
   --card-border-hover: #cbd5e1;
+  --card-header-bg: #fafafa;
+  --surface-subtle: #f8fafc;
+  --surface-muted: #f1f5f9;
+  --surface-hover: #f8fafc;
+  --divider-color: #f1f5f9;
+  --border-subtle: #f1f5f9;
+  --border-muted: #cbd5e1;
+  --border-account: #edf2f7;
+  --badge-neutral-bg: #e2e8f0;
   --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --card-shadow-elevated:
+    0 4px 6px -1px rgba(15, 23, 42, 0.03), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
   --card-shadow-hover:
     0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  --auth-card-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+
   --text-main: #0f172a;
+  --text-strong: #1e293b;
+  --text-body: #334155;
+  --text-secondary: #475569;
   --text-muted: #64748b;
   --text-subtle: #94a3b8;
+
   --primary-accent: #2563eb;
   --primary-hover: #1d4ed8;
+  --primary-text: #1d4ed8;
+  --primary-soft-bg: #eef2ff;
+  --primary-tint-bg: #eff6ff;
+  --primary-tint-border: #bfdbfe;
+  --primary-hover-border: #93c5fd;
+  --btn-dark-bg: #0f172a;
+  --btn-outline-border: rgba(203, 213, 225, 0.8);
+
   --success-color: #10b981;
+  --success-text: #059669;
+  --success-strong: #047857;
+  --success-pill-text: #065f46;
   --success-bg: rgba(16, 185, 129, 0.08);
+  --success-banner-bg: #ecfdf5;
+  --success-banner-border: #a7f3d0;
+
   --danger-color: #ef4444;
+  --danger-text: #dc2626;
+  --danger-strong: #b91c1c;
+  --danger-pill-text: #991b1b;
+  --danger-rose: #e11d48;
   --danger-bg: rgba(239, 68, 68, 0.08);
+  --danger-banner-bg: #fef2f2;
+  --danger-banner-border: #fecaca;
+  --danger-outline-border: #fee2e2;
+
+  --warning-bg: #fffbeb;
+  --warning-border: #fde68a;
+  --warning-text: #92400e;
+  --warning-icon: #d97706;
+  --warning-btn-border: #f59e0b;
+  --warning-btn-outline: rgba(146, 64, 14, 0.35);
+
+  --alert-bg: #fefce8;
+  --alert-border: #fef08a;
+  --alert-text: #854d0e;
+
+  --info-banner-bg: rgba(37, 99, 235, 0.04);
+  --info-banner-border: rgba(37, 99, 235, 0.15);
+  --info-banner-text: #1e40af;
+  --info-badge-bg: rgba(37, 99, 235, 0.12);
+  --info-tint-text: #1e40af;
+
+  --chat-user-bg: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
 
   /* Override Angular Material typography variables to always use clean sans-serif */
   --mat-sys-title-large-font: #{$app-font-stack} !important;
@@ -106,6 +169,88 @@ html {
   --mat-sys-label-large-font: #{$app-font-stack} !important;
   --mat-sys-label-medium-font: #{$app-font-stack} !important;
   --mat-sys-label-small-font: #{$app-font-stack} !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-gradient: linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+    --auth-bg:
+      radial-gradient(circle at 50% 20%, rgba(59, 130, 246, 0.14) 0%, transparent 60%),
+      linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+    --toolbar-bg: rgba(15, 23, 42, 0.85);
+    --toolbar-border: rgba(51, 65, 85, 0.8);
+    --card-bg: #1e293b;
+    --card-border: #334155;
+    --card-border-subtle: rgba(51, 65, 85, 0.9);
+    --card-border-hover: #475569;
+    --card-header-bg: #162032;
+    --surface-subtle: #162032;
+    --surface-muted: #283548;
+    --surface-hover: #263348;
+    --divider-color: #334155;
+    --border-subtle: #334155;
+    --border-muted: #475569;
+    --border-account: #334155;
+    --badge-neutral-bg: #334155;
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+    --card-shadow-elevated: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -2px rgba(0, 0, 0, 0.25);
+    --card-shadow-hover: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+    --auth-card-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+
+    --text-main: #f8fafc;
+    --text-strong: #e2e8f0;
+    --text-body: #cbd5e1;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-subtle: #64748b;
+
+    --primary-accent: #3b82f6;
+    --primary-hover: #60a5fa;
+    --primary-text: #60a5fa;
+    --primary-soft-bg: rgba(59, 130, 246, 0.16);
+    --primary-tint-bg: rgba(59, 130, 246, 0.16);
+    --primary-tint-border: rgba(59, 130, 246, 0.35);
+    --primary-hover-border: #60a5fa;
+    --btn-dark-bg: #2563eb;
+    --btn-outline-border: rgba(71, 85, 105, 0.8);
+
+    --success-color: #34d399;
+    --success-text: #34d399;
+    --success-strong: #6ee7b7;
+    --success-pill-text: #6ee7b7;
+    --success-bg: rgba(16, 185, 129, 0.15);
+    --success-banner-bg: rgba(16, 185, 129, 0.14);
+    --success-banner-border: rgba(52, 211, 153, 0.35);
+
+    --danger-color: #f87171;
+    --danger-text: #f87171;
+    --danger-strong: #fca5a5;
+    --danger-pill-text: #fca5a5;
+    --danger-rose: #fb7185;
+    --danger-bg: rgba(239, 68, 68, 0.15);
+    --danger-banner-bg: rgba(239, 68, 68, 0.14);
+    --danger-banner-border: rgba(248, 113, 113, 0.35);
+    --danger-outline-border: rgba(248, 113, 113, 0.3);
+
+    --warning-bg: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(251, 191, 36, 0.35);
+    --warning-text: #fcd34d;
+    --warning-icon: #fbbf24;
+    --warning-btn-border: #fbbf24;
+    --warning-btn-outline: rgba(252, 211, 77, 0.4);
+
+    --alert-bg: rgba(234, 179, 8, 0.14);
+    --alert-border: rgba(250, 204, 21, 0.35);
+    --alert-text: #fde047;
+
+    --info-banner-bg: rgba(59, 130, 246, 0.12);
+    --info-banner-border: rgba(59, 130, 246, 0.3);
+    --info-banner-text: #93c5fd;
+    --info-badge-bg: rgba(59, 130, 246, 0.25);
+    --info-tint-text: #93c5fd;
+
+    --chat-user-bg: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  }
 }
 
 html,

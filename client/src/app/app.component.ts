@@ -18,15 +18,15 @@ import { OfflineQueueService } from './services/offline-queue.service';
         padding: 0.55rem 1rem;
         font-size: 0.85rem;
         font-weight: 500;
-        background: #fffbeb;
-        border-bottom: 1px solid #fde68a;
-        color: #92400e;
+        background: var(--warning-bg);
+        border-bottom: 1px solid var(--warning-border);
+        color: var(--warning-text);
         flex-wrap: wrap;
       }
       .offline-queue-banner.is-syncing {
-        background: #eff6ff;
-        border-bottom-color: #bfdbfe;
-        color: #1e40af;
+        background: var(--primary-tint-bg);
+        border-bottom-color: var(--primary-tint-border);
+        color: var(--info-tint-text);
       }
       .offline-queue-banner mat-icon {
         font-size: 18px;
@@ -37,8 +37,8 @@ import { OfflineQueueService } from './services/offline-queue.service';
         height: 28px !important;
         line-height: 26px !important;
         font-size: 0.78rem !important;
-        border-color: rgba(146, 64, 14, 0.35) !important;
-        color: #92400e !important;
+        border-color: var(--warning-btn-outline) !important;
+        color: var(--warning-text) !important;
       }
     `,
   ],

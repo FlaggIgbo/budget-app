@@ -437,10 +437,10 @@ export interface InstitutionGroup {
   styles: [
     `
       .top-toolbar {
-        background: rgba(255, 255, 255, 0.85);
+        background: var(--toolbar-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+        border-bottom: 1px solid var(--toolbar-border);
         position: sticky;
         top: 0;
         z-index: 100;
@@ -480,7 +480,7 @@ export interface InstitutionGroup {
         font-size: 1.25rem;
         font-weight: 700;
         letter-spacing: -0.02em;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .header-actions {
         display: flex;
@@ -489,23 +489,23 @@ export interface InstitutionGroup {
       }
       .link-chat,
       .link-profile {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
       }
       .btn-install-app {
-        border-color: rgba(37, 99, 235, 0.35) !important;
-        color: #1d4ed8 !important;
+        border-color: var(--primary-tint-border) !important;
+        color: var(--primary-text) !important;
         font-size: 0.85rem;
         font-weight: 600 !important;
       }
       .btn-logout {
-        border-color: rgba(203, 213, 225, 0.8) !important;
-        color: #475569 !important;
+        border-color: var(--btn-outline-border) !important;
+        color: var(--text-secondary) !important;
         font-size: 0.875rem;
       }
       .btn-logout:hover {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
+        background: var(--surface-muted) !important;
+        color: var(--text-main) !important;
       }
       @media (max-width: 640px) {
         .top-toolbar {
@@ -538,13 +538,13 @@ export interface InstitutionGroup {
         gap: 0.75rem;
         padding: 0.9rem 1.15rem;
         border-radius: 14px;
-        background: #fffbeb;
-        border: 1px solid #fde68a;
-        color: #92400e;
+        background: var(--warning-bg);
+        border: 1px solid var(--warning-border);
+        color: var(--warning-text);
         flex-wrap: wrap;
       }
       .passkey-warning-banner .warning-icon {
-        color: #d97706;
+        color: var(--warning-icon);
         flex-shrink: 0;
       }
       .passkey-warning-banner .warning-message {
@@ -559,26 +559,24 @@ export interface InstitutionGroup {
         gap: 0.35rem;
       }
       .btn-warning-profile {
-        border-color: #f59e0b !important;
-        color: #92400e !important;
+        border-color: var(--warning-btn-border) !important;
+        color: var(--warning-text) !important;
         font-weight: 600 !important;
         border-radius: 8px !important;
       }
       .section-card {
         padding: 1.5rem;
-        background: #ffffff !important;
+        background: var(--card-bg) !important;
         border-radius: 18px !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        border: 1px solid var(--card-border-subtle) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
       }
       .section-eyebrow {
         text-transform: uppercase;
         font-size: 0.75rem;
         font-weight: 700;
         letter-spacing: 0.05em;
-        color: #64748b;
+        color: var(--text-muted);
         display: block;
         margin-bottom: 0.25rem;
       }
@@ -586,7 +584,7 @@ export interface InstitutionGroup {
         font-size: 1.15rem;
         margin: 0;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--text-main);
         letter-spacing: -0.01em;
       }
       .net-worth-header {
@@ -627,13 +625,13 @@ export interface InstitutionGroup {
         letter-spacing: -0.03em;
         margin: 0 0 1rem;
         font-variant-numeric: tabular-nums;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .amount.positive {
-        color: #0f172a;
+        color: var(--text-main);
       }
       .amount.negative {
-        color: #dc2626;
+        color: var(--danger-text);
       }
       .breakdown {
         display: flex;
@@ -650,14 +648,14 @@ export interface InstitutionGroup {
         font-weight: 500;
       }
       .asset-pill {
-        background: rgba(16, 185, 129, 0.08);
-        color: #065f46;
-        border: 1px solid rgba(16, 185, 129, 0.25);
+        background: var(--success-bg);
+        color: var(--success-pill-text);
+        border: 1px solid var(--success-banner-border);
       }
       .liability-pill {
-        background: rgba(239, 68, 68, 0.08);
-        color: #991b1b;
-        border: 1px solid rgba(239, 68, 68, 0.25);
+        background: var(--danger-bg);
+        color: var(--danger-pill-text);
+        border: 1px solid var(--danger-banner-border);
       }
       .pill-dot {
         width: 8px;
@@ -665,16 +663,16 @@ export interface InstitutionGroup {
         border-radius: 50%;
       }
       .asset-pill .pill-dot {
-        background: #10b981;
+        background: var(--success-color);
       }
       .liability-pill .pill-dot {
-        background: #ef4444;
+        background: var(--danger-color);
       }
       .pill-label {
-        color: #64748b;
+        color: var(--text-muted);
       }
       .institutions-container {
-        border-top: 1px solid #f1f5f9;
+        border-top: 1px solid var(--border-subtle);
         margin-top: 1.25rem;
         padding-top: 0.75rem;
         display: flex;
@@ -682,8 +680,8 @@ export interface InstitutionGroup {
         gap: 1rem;
       }
       .institution-group {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--surface-subtle);
+        border: 1px solid var(--card-border);
         border-radius: 14px;
         padding: 1rem;
       }
@@ -702,8 +700,8 @@ export interface InstitutionGroup {
         width: 28px;
         height: 28px;
         border-radius: 6px;
-        background: #e2e8f0;
-        color: #475569;
+        background: var(--badge-neutral-bg);
+        color: var(--text-secondary);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -716,10 +714,10 @@ export interface InstitutionGroup {
       .institution-title {
         font-weight: 600;
         font-size: 0.95rem;
-        color: #1e293b;
+        color: var(--text-strong);
       }
       .btn-disconnect {
-        color: #dc2626 !important;
+        color: var(--danger-text) !important;
         font-size: 0.8rem;
       }
       .btn-disconnect mat-icon {
@@ -738,9 +736,9 @@ export interface InstitutionGroup {
         justify-content: space-between;
         align-items: center;
         padding: 0.65rem 0.85rem;
-        background: #ffffff;
+        background: var(--card-bg);
         border-radius: 8px;
-        border: 1px solid #edf2f7;
+        border: 1px solid var(--border-account);
       }
       .account-leading {
         display: flex;
@@ -751,16 +749,16 @@ export interface InstitutionGroup {
         width: 34px;
         height: 34px;
         border-radius: 8px;
-        background: #eff6ff;
-        color: #2563eb;
+        background: var(--primary-tint-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
       }
       .account-icon-wrap.is-liability {
-        background: #fef2f2;
-        color: #dc2626;
+        background: var(--danger-banner-bg);
+        color: var(--danger-text);
       }
       .account-icon-wrap mat-icon {
         font-size: 18px;
@@ -777,14 +775,14 @@ export interface InstitutionGroup {
         font-size: 20px;
         width: 20px;
         height: 20px;
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .stat-label {
         display: inline-flex;
         align-items: center;
         gap: 0.35rem;
         font-size: 0.8rem;
-        color: #64748b;
+        color: var(--text-muted);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.03em;
@@ -793,26 +791,26 @@ export interface InstitutionGroup {
         font-size: 15px;
         width: 15px;
         height: 15px;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .account-name {
         font-size: 0.9rem;
         font-weight: 500;
-        color: #1e293b;
+        color: var(--text-strong);
       }
       .account-meta {
         font-size: 0.8rem;
-        color: #94a3b8;
+        color: var(--text-subtle);
         display: block;
       }
       .balance {
         font-weight: 600;
         font-size: 0.95rem;
-        color: #0f172a;
+        color: var(--text-main);
         font-variant-numeric: tabular-nums;
       }
       .balance.liability {
-        color: #dc2626;
+        color: var(--danger-text);
       }
 
       /* Quick Stats */
@@ -827,8 +825,8 @@ export interface InstitutionGroup {
         gap: 0.5rem;
       }
       .section-badge {
-        background: rgba(16, 185, 129, 0.1);
-        color: #059669;
+        background: var(--success-bg);
+        color: var(--success-text);
         padding: 0.15rem 0.5rem;
         border-radius: 9999px;
         font-size: 0.7rem;
@@ -841,11 +839,11 @@ export interface InstitutionGroup {
         gap: 1rem;
       }
       .stat-card {
-        background: #ffffff;
+        background: var(--card-bg);
         border-radius: 14px;
-        border: 1px solid rgba(226, 232, 240, 0.9);
+        border: 1px solid var(--card-border-subtle);
         padding: 1.25rem;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+        box-shadow: var(--card-shadow);
       }
       .stat-values {
         display: flex;
@@ -854,13 +852,13 @@ export interface InstitutionGroup {
         margin-top: 0.5rem;
       }
       .stat-income {
-        color: #059669;
+        color: var(--success-text);
         font-weight: 700;
         font-size: 1.15rem;
         font-variant-numeric: tabular-nums;
       }
       .stat-expense {
-        color: #dc2626;
+        color: var(--danger-text);
         font-weight: 600;
         font-size: 0.95rem;
         font-variant-numeric: tabular-nums;
@@ -870,10 +868,10 @@ export interface InstitutionGroup {
         font-size: 0.9rem;
       }
       .stat-pct.up {
-        color: #059669;
+        color: var(--success-text);
       }
       .stat-pct.down {
-        color: #dc2626;
+        color: var(--danger-text);
       }
 
       /* Charts */
@@ -889,7 +887,7 @@ export interface InstitutionGroup {
         width: 100%;
       }
       .subtitle {
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.85rem;
         margin-top: 0.25rem;
       }
@@ -897,7 +895,7 @@ export interface InstitutionGroup {
         display: flex;
         gap: 0.75rem;
         font-size: 0.8rem;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .legend-item {
         display: flex;
@@ -933,14 +931,14 @@ export interface InstitutionGroup {
         width: 4.5rem;
         font-size: 0.85rem;
         font-weight: 500;
-        color: #334155;
+        color: var(--text-body);
       }
       .bar-track,
       .cat-bar-wrap {
         flex: 1;
         display: flex;
         height: 1rem;
-        background: #f1f5f9;
+        background: var(--surface-muted);
         border-radius: 9999px;
         overflow: hidden;
       }
@@ -953,7 +951,7 @@ export interface InstitutionGroup {
       .bar-values {
         width: 9.5rem;
         font-size: 0.8rem;
-        color: #64748b;
+        color: var(--text-muted);
         font-variant-numeric: tabular-nums;
         text-align: right;
       }
@@ -964,13 +962,13 @@ export interface InstitutionGroup {
         gap: 0.4rem;
         font-size: 0.85rem;
         font-weight: 500;
-        color: #334155;
+        color: var(--text-body);
       }
       .cat-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
-        color: #64748b;
+        color: var(--text-muted);
         flex-shrink: 0;
       }
       .cat-bar {
@@ -983,7 +981,7 @@ export interface InstitutionGroup {
         font-size: 0.85rem;
         font-weight: 600;
         text-align: right;
-        color: #0f172a;
+        color: var(--text-main);
         font-variant-numeric: tabular-nums;
       }
 
@@ -1015,8 +1013,8 @@ export interface InstitutionGroup {
       }
       .txn-item {
         padding: 0.85rem 1rem;
-        background: #ffffff;
-        border: 1px solid #f1f5f9;
+        background: var(--card-bg);
+        border: 1px solid var(--border-subtle);
         border-radius: 12px;
         display: flex;
         align-items: center;
@@ -1024,23 +1022,23 @@ export interface InstitutionGroup {
         transition: all 0.15s ease-in-out;
       }
       .txn-item:hover {
-        background: #f8fafc;
-        border-color: #e2e8f0;
+        background: var(--surface-hover);
+        border-color: var(--card-border);
       }
       .txn-icon-wrap {
         width: 38px;
         height: 38px;
         border-radius: 10px;
-        background: rgba(239, 68, 68, 0.08);
-        color: #dc2626;
+        background: var(--danger-bg);
+        color: var(--danger-text);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
       }
       .txn-icon-wrap.is-income {
-        background: rgba(16, 185, 129, 0.08);
-        color: #059669;
+        background: var(--success-bg);
+        color: var(--success-text);
       }
       .txn-icon-wrap mat-icon {
         font-size: 20px;
@@ -1056,11 +1054,11 @@ export interface InstitutionGroup {
       .txn-desc {
         font-weight: 600;
         font-size: 0.925rem;
-        color: #1e293b;
+        color: var(--text-strong);
       }
       .txn-date {
         font-size: 0.8rem;
-        color: #94a3b8;
+        color: var(--text-subtle);
       }
       .txn-meta {
         display: flex;
@@ -1070,8 +1068,8 @@ export interface InstitutionGroup {
       }
       .txn-cat {
         font-size: 0.75rem;
-        color: #475569;
-        background: #f1f5f9;
+        color: var(--text-secondary);
+        background: var(--surface-muted);
         padding: 0.15rem 0.5rem;
         border-radius: 6px;
         font-weight: 500;
@@ -1082,10 +1080,10 @@ export interface InstitutionGroup {
         font-variant-numeric: tabular-nums;
       }
       .txn-amt.income {
-        color: #059669;
+        color: var(--success-text);
       }
       .txn-amt.expense {
-        color: #0f172a;
+        color: var(--text-main);
       }
       .empty-state {
         display: flex;
@@ -1093,7 +1091,7 @@ export interface InstitutionGroup {
         align-items: center;
         justify-content: center;
         padding: 3rem 1rem;
-        color: #94a3b8;
+        color: var(--text-subtle);
       }
       .empty-state mat-icon {
         font-size: 40px;
@@ -1102,7 +1100,7 @@ export interface InstitutionGroup {
         margin-bottom: 0.5rem;
       }
       .empty {
-        color: #94a3b8;
+        color: var(--text-subtle);
         margin: 0;
         font-size: 0.9rem;
       }
@@ -1115,7 +1113,7 @@ export interface InstitutionGroup {
         padding-top: 1rem;
       }
       .link-accounts {
-        background: #0f172a !important;
+        background: var(--btn-dark-bg) !important;
         color: #ffffff !important;
         padding: 0.5rem 1.25rem !important;
         border-radius: 10px !important;
@@ -1129,8 +1127,8 @@ export interface InstitutionGroup {
         display: flex;
         align-items: center;
         gap: 0.45rem;
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
         padding: 0.35rem 0.75rem;
         border-radius: 9999px;
       }
@@ -1138,29 +1136,29 @@ export interface InstitutionGroup {
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: #94a3b8;
+        background: var(--text-subtle);
       }
       .status-indicator.connected {
-        background: #10b981;
+        background: var(--success-color);
         box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
       }
       .api-status {
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.8rem;
         font-weight: 500;
       }
       .api-status.connected {
-        color: #059669;
+        color: var(--success-text);
       }
       .loading-card {
         padding: 2rem;
         text-align: center;
-        background: #ffffff;
+        background: var(--card-bg);
         border-radius: 16px;
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--card-border);
       }
       .loading-card p {
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.9rem;
         margin-top: 0.75rem;
       }
