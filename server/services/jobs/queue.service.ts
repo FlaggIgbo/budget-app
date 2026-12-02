@@ -3,7 +3,7 @@ import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import syncWorker = require('../banking/sync.worker');
 import eventBus = require('../events/eventBus.service');
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 // ============================================================================
 // RABBITMQ BANK SYNC CONSUMER & QUEUE SERVICE
@@ -96,7 +96,7 @@ async function handleSyncEvent(envelope) {
         completedAt: new Date().toISOString(),
       });
     } catch (err) {
-      sentryService.captureException(err, {
+      posthogErrors.captureException(err, {
         service: 'queue.service',
         action: 'publishBankSyncCompleted',
         userId,

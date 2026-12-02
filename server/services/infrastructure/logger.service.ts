@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
+import posthogLogs = require('./posthog-logs.service');
 
 // ============================================================================
 // STRUCTURED LOGGER SERVICE
@@ -94,6 +95,27 @@ function buildLogEntry(
   };
 }
 
+function toPostHogAttributes(
+  entry: Record<string, any>
+): Record<string, string | number | boolean> {
+  const attributes: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(entry)) {
+    if (value === null || value === undefined || key === 'message') {
+      continue;
+    }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      attributes[key] = value;
+    } else {
+      try {
+        attributes[key] = JSON.stringify(value);
+      } catch {
+        attributes[key] = String(value);
+      }
+    }
+  }
+  return attributes;
+}
+
 function emit(level: LogLevel, message: string, meta: Record<string, any> = {}) {
   const entry = buildLogEntry(level, message, meta);
 
@@ -106,6 +128,7 @@ function emit(level: LogLevel, message: string, meta: Record<string, any> = {}) 
     } else {
       console.log(serialized);
     }
+    posthogLogs.emit(level, message, toPostHogAttributes(entry));
   }
 
   shipToLoki(entry);

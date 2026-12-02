@@ -6,12 +6,8 @@ import otpServiceModule = require('./services/authentication/otp.service');
 const { isSandboxMode } = otpServiceModule;
 import pushServiceModule = require('./push_service');
 const { pushService } = pushServiceModule;
-import sentryService = require('./services/infrastructure/sentry.service');
 import metricsService = require('./services/infrastructure/metrics.service');
 import requestLogger = require('./middleware/requestLogger');
-
-// Initialize Sentry error logging stub
-sentryService.initSentry();
 
 const app = express();
 

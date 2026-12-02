@@ -34,6 +34,10 @@ function setTransporter(transporter) {
   customTransporter = transporter;
 }
 
+function hasCustomTransporter() {
+  return Boolean(customTransporter);
+}
+
 // Resolve origin domain for WebOTP origin-bound email format (`@<domain> #<code>`)
 function getWebOtpDomain() {
   if (process.env.WEBAUTHN_RP_ID && process.env.WEBAUTHN_RP_ID.trim()) {
@@ -87,6 +91,7 @@ async function sendFinanceSummaryEmail(toEmail, summaryData: Record<string, any>
 export = {
   createTransporter,
   setTransporter,
+  hasCustomTransporter,
   sendOtpEmail,
   sendFinanceSummaryEmail,
 };

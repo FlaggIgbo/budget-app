@@ -7,7 +7,7 @@ import outboxRelay = require('../events/outbox.relay');
 import queueService = require('../jobs/queue.service');
 import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 // ============================================================================
 // PLAID WEBHOOK VERIFICATION & DOMAIN EVENT DISPATCHER
@@ -113,7 +113,7 @@ async function verifyPlaidWebhook(
   try {
     jwk = await getVerificationJwk(header.kid);
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'plaid.webhook',
       action: 'getVerificationJwk',
       kid: header.kid,

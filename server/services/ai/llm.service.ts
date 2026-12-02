@@ -4,7 +4,7 @@ import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import bankService = require('../banking/bank.service');
 import storageService = require('../infrastructure/storage.service');
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 import posthogAi = require('../infrastructure/posthog-ai.service');
 
 // ============================================================================
@@ -317,7 +317,7 @@ async function askFinancialAssistant(
     });
 
     if (geminiResult.error) {
-      sentryService.captureMessage(geminiResult.error, 'error', {
+      posthogErrors.captureMessage(geminiResult.error, 'error', {
         service: 'llm.service',
         action: 'callGeminiGenerateContent',
         model,
@@ -340,7 +340,7 @@ async function askFinancialAssistant(
       historyLength,
     };
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'llm.service',
       action: 'askFinancialAssistant',
       userId,

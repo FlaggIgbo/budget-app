@@ -8,7 +8,7 @@ import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import eventBus = require('../events/eventBus.service');
 import outboxRelay = require('../events/outbox.relay');
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 const DEV_SEED_TOKEN_PREFIX = 'dev-seed-';
 const CHECKING_SUBTYPE: Plaid.AccountSubtype = 'checking';
@@ -86,7 +86,7 @@ async function acquireEnrollmentLock(enrollmentId: string): Promise<string | nul
     return result === 'OK' || result === true ? lockToken : null;
   } catch (err) {
     // Fail open if Redis is unavailable so syncing still works
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'sync.worker',
       action: 'acquireEnrollmentLock',
       enrollmentId,

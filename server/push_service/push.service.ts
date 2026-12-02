@@ -5,7 +5,7 @@ import net = require('net');
 import db = require('../models');
 import envConfigModule = require('../config/env.config');
 const { getEnvConfig } = envConfigModule;
-import sentryService = require('../services/infrastructure/sentry.service');
+import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
 // WEB PUSH SERVICE (RFC 8291 aes128gcm + RFC 8292 VAPID ES256)
@@ -641,7 +641,7 @@ async function sendToSubscription(
   // Re-validate endpoint URL at delivery time to guard against tampered or legacy rows
   const endpointCheck = validatePushEndpointUrl(subscription.endpoint);
   if (endpointCheck.error) {
-    sentryService.captureException(new Error(endpointCheck.error), {
+    posthogErrors.captureException(new Error(endpointCheck.error), {
       service: 'push.service',
       action: 'ssrfValidation',
       endpoint: subscription.endpoint,
@@ -659,7 +659,7 @@ async function sendToSubscription(
     const dnsCheck = await verifyPushEndpointDns(endpointCheck.parsedUrl.hostname);
     if (!dnsCheck.ok) {
       if (!dnsCheck.retryable) {
-        sentryService.captureException(new Error(dnsCheck.error), {
+        posthogErrors.captureException(new Error(dnsCheck.error), {
           service: 'push.service',
           action: 'ssrfDnsValidation',
           endpoint: subscription.endpoint,
@@ -686,7 +686,7 @@ async function sendToSubscription(
     encryptedBody = encryptPayload(notificationPayload, subscription.p256dh, subscription.auth);
     authHeader = createVapidAuthHeader(subscription.endpoint, vapidConfig);
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'push.service',
       action: 'encryptOrSign',
       endpoint: subscription.endpoint,

@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import db = require('../../models');
 import eventBus = require('./eventBus.service');
-import sentryService = require('../infrastructure/sentry.service');
+import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 // ============================================================================
 // TRANSACTIONAL OUTBOX RELAY WORKER
@@ -64,7 +64,7 @@ async function flushOutboxBatch(limit = DEFAULT_BATCH_SIZE) {
             },
             { transaction: t }
           );
-          sentryService.captureException(err, {
+          posthogErrors.captureException(err, {
             service: 'outbox.relay',
             action: 'publishOutboxEvent',
             outboxEventId: row.id,
@@ -74,7 +74,7 @@ async function flushOutboxBatch(limit = DEFAULT_BATCH_SIZE) {
       }
     });
   } catch (err) {
-    sentryService.captureException(err, {
+    posthogErrors.captureException(err, {
       service: 'outbox.relay',
       action: 'flushOutboxBatch',
     });
