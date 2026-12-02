@@ -507,6 +507,23 @@ export interface InstitutionGroup {
         background: #f1f5f9 !important;
         color: #0f172a !important;
       }
+      @media (max-width: 640px) {
+        .top-toolbar {
+          height: auto;
+          padding: 0.5rem 0;
+        }
+        .toolbar-inner {
+          flex-wrap: wrap;
+          gap: 0.5rem;
+          padding: 0 0.75rem;
+        }
+        .header-actions {
+          width: 100%;
+          justify-content: flex-end;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+        }
+      }
       .dashboard {
         padding: 2rem 1rem 4rem;
         max-width: 960px;
