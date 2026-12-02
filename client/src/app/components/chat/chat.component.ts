@@ -188,10 +188,10 @@ import { PostHogService } from '../../services/posthog.service';
   styles: [
     `
       .top-toolbar {
-        background: rgba(255, 255, 255, 0.85);
+        background: var(--toolbar-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+        border-bottom: 1px solid var(--toolbar-border);
         position: sticky;
         top: 0;
         z-index: 100;
@@ -208,7 +208,7 @@ import { PostHogService } from '../../services/posthog.service';
       }
       .back-link {
         font-weight: 500;
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         display: flex;
         align-items: center;
         gap: 0.35rem;
@@ -219,17 +219,17 @@ import { PostHogService } from '../../services/posthog.service';
         gap: 0.75rem;
       }
       .nav-link {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
       }
       .btn-logout {
-        border-color: rgba(203, 213, 225, 0.8) !important;
-        color: #475569 !important;
+        border-color: var(--btn-outline-border) !important;
+        color: var(--text-secondary) !important;
         font-size: 0.875rem;
       }
       .btn-logout:hover {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
+        background: var(--surface-muted) !important;
+        color: var(--text-main) !important;
       }
       .chat-page {
         padding: 2.5rem 1.25rem 4rem;
@@ -264,10 +264,10 @@ import { PostHogService } from '../../services/posthog.service';
         font-size: 1.85rem;
         font-weight: 700;
         letter-spacing: -0.025em;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .subtitle {
-        color: #64748b;
+        color: var(--text-muted);
         margin: 0;
         font-size: 0.95rem;
         line-height: 1.5;
@@ -281,7 +281,7 @@ import { PostHogService } from '../../services/posthog.service';
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #64748b;
+        color: var(--text-muted);
         margin-bottom: 0.5rem;
       }
       .prompt-chips {
@@ -295,33 +295,33 @@ import { PostHogService } from '../../services/posthog.service';
         gap: 0.4rem;
         padding: 0.45rem 0.85rem;
         border-radius: 20px;
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        color: #334155;
+        background: var(--card-bg);
+        border: 1px solid var(--border-muted);
+        color: var(--text-body);
         font-size: 0.85rem;
         font-weight: 500;
         cursor: pointer;
         transition: all 0.15s ease;
       }
       .prompt-chip:hover {
-        background: #eef2ff;
-        border-color: #93c5fd;
-        color: #1d4ed8;
+        background: var(--primary-soft-bg);
+        border-color: var(--primary-hover-border);
+        color: var(--primary-text);
         transform: translateY(-1px);
       }
       .chip-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .prompt-chip:hover .chip-icon {
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .context-card {
         margin-bottom: 1.5rem;
-        background: #f8fafc !important;
-        border: 1px solid #e2e8f0 !important;
+        background: var(--surface-subtle) !important;
+        border: 1px solid var(--card-border) !important;
         border-radius: 16px !important;
         padding: 1rem 1.25rem;
       }
@@ -333,14 +333,14 @@ import { PostHogService } from '../../services/posthog.service';
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #475569;
+        color: var(--text-secondary);
         margin-bottom: 0.75rem;
       }
       .context-title mat-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .context-metrics {
         display: flex;
@@ -352,34 +352,32 @@ import { PostHogService } from '../../services/posthog.service';
         flex-direction: column;
         gap: 0.15rem;
         padding: 0.4rem 0.75rem;
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
         border-radius: 10px;
       }
       .metric-label {
         font-size: 0.75rem;
-        color: #64748b;
+        color: var(--text-muted);
         font-weight: 500;
       }
       .metric-val {
         font-size: 0.95rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
         font-variant-numeric: tabular-nums;
       }
       .metric-val.pos {
-        color: #059669;
+        color: var(--success-text);
       }
       .metric-val.neg {
-        color: #e11d48;
+        color: var(--danger-rose);
       }
       .chat-card {
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
         border-radius: 20px !important;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
         overflow: hidden;
       }
       .messages-container {
@@ -398,15 +396,16 @@ import { PostHogService } from '../../services/posthog.service';
         padding: 1rem 1.25rem;
         border-radius: 16px;
         max-width: 85%;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        box-shadow: var(--card-shadow);
       }
       .message-bubble.assistant {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--surface-subtle);
+        border: 1px solid var(--card-border);
+        color: var(--text-main);
         align-self: flex-start;
       }
       .message-bubble.user {
-        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        background: var(--chat-user-bg);
         color: #ffffff;
         align-self: flex-end;
       }
@@ -420,8 +419,8 @@ import { PostHogService } from '../../services/posthog.service';
         width: 24px;
         height: 24px;
         border-radius: 6px;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -439,7 +438,7 @@ import { PostHogService } from '../../services/posthog.service';
         font-size: 0.8rem;
         font-weight: 600;
         letter-spacing: 0.02em;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .message-bubble.user .role-name {
         color: #cbd5e1;
@@ -453,9 +452,9 @@ import { PostHogService } from '../../services/posthog.service';
       .thinking-state {
         margin-top: 1rem;
         padding: 0.75rem 1rem;
-        background: #f8fafc;
+        background: var(--surface-subtle);
         border-radius: 12px;
-        border: 1px solid #e2e8f0;
+        border: 1px solid var(--card-border);
       }
       .chat-progress {
         margin-bottom: 0.5rem;
@@ -466,7 +465,7 @@ import { PostHogService } from '../../services/posthog.service';
         gap: 0.4rem;
         font-size: 0.825rem;
         font-weight: 500;
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .pulse-icon {
         font-size: 16px;
@@ -493,14 +492,14 @@ import { PostHogService } from '../../services/posthog.service';
         border-radius: 12px;
         margin-top: 1rem;
         font-size: 0.9rem;
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #b91c1c;
+        background: var(--danger-banner-bg);
+        border: 1px solid var(--danger-banner-border);
+        color: var(--danger-strong);
       }
       .chat-footer {
         padding: 1.25rem 1.5rem;
-        background: #fafafa;
-        border-top: 1px solid #f1f5f9;
+        background: var(--card-header-bg);
+        border-top: 1px solid var(--border-subtle);
       }
       .chat-form {
         display: flex;

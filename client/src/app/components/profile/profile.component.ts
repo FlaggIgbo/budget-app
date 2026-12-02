@@ -518,10 +518,10 @@ export type Profile = UserProfile;
   styles: [
     `
       .top-toolbar {
-        background: rgba(255, 255, 255, 0.85);
+        background: var(--toolbar-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+        border-bottom: 1px solid var(--toolbar-border);
         position: sticky;
         top: 0;
         z-index: 100;
@@ -538,7 +538,7 @@ export type Profile = UserProfile;
       }
       .back-link {
         font-weight: 500;
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         display: flex;
         align-items: center;
         gap: 0.35rem;
@@ -549,17 +549,17 @@ export type Profile = UserProfile;
         gap: 0.75rem;
       }
       .nav-link {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
       }
       .btn-logout {
-        border-color: rgba(203, 213, 225, 0.8) !important;
-        color: #475569 !important;
+        border-color: var(--btn-outline-border) !important;
+        color: var(--text-secondary) !important;
         font-size: 0.875rem;
       }
       .btn-logout:hover {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
+        background: var(--surface-muted) !important;
+        color: var(--text-main) !important;
       }
       .profile {
         padding: 2.5rem 1.25rem 4rem;
@@ -594,21 +594,19 @@ export type Profile = UserProfile;
         font-size: 1.85rem;
         font-weight: 700;
         letter-spacing: -0.025em;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .subtitle {
-        color: #64748b;
+        color: var(--text-muted);
         margin: 0;
         font-size: 0.95rem;
         line-height: 1.5;
       }
       .profile-card {
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
         border-radius: 18px !important;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
         overflow: hidden;
         margin-bottom: 1.5rem;
       }
@@ -617,15 +615,15 @@ export type Profile = UserProfile;
         align-items: center;
         gap: 1rem;
         padding: 1.5rem;
-        background: #fafafa;
-        border-bottom: 1px solid #f1f5f9;
+        background: var(--card-header-bg);
+        border-bottom: 1px solid var(--border-subtle);
       }
       .user-avatar-large {
         width: 48px;
         height: 48px;
         border-radius: 50%;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -639,16 +637,16 @@ export type Profile = UserProfile;
         margin: 0 0 0.25rem;
         font-size: 1.15rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .user-status-pill {
         font-size: 0.75rem;
         font-weight: 600;
-        color: #10b981;
-        background: #ecfdf5;
+        color: var(--success-color);
+        background: var(--success-banner-bg);
         padding: 0.15rem 0.5rem;
         border-radius: 12px;
-        border: 1px solid #a7f3d0;
+        border: 1px solid var(--success-banner-border);
       }
       .profile-content {
         padding: 1.5rem !important;
@@ -662,9 +660,9 @@ export type Profile = UserProfile;
         width: 40px;
         height: 40px;
         border-radius: 10px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        color: #475569;
+        background: var(--surface-subtle);
+        border: 1px solid var(--card-border);
+        color: var(--text-secondary);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -691,11 +689,11 @@ export type Profile = UserProfile;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .verified-tag {
         font-size: 0.75rem;
-        color: #059669;
+        color: var(--success-text);
         display: flex;
         align-items: center;
         gap: 0.15rem;
@@ -709,27 +707,25 @@ export type Profile = UserProfile;
       .info-value {
         font-size: 1rem;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .btn-edit-contact {
-        border-color: #cbd5e1 !important;
-        color: #2563eb !important;
+        border-color: var(--border-muted) !important;
+        color: var(--primary-accent) !important;
         font-weight: 600;
         border-radius: 10px !important;
         font-size: 0.85rem;
       }
       .divider {
         height: 1px;
-        background: #f1f5f9;
+        background: var(--divider-color);
         margin: 1.25rem 0;
       }
       .link-card {
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
         border-radius: 18px !important;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
         margin-bottom: 1.5rem;
         overflow: hidden;
       }
@@ -738,15 +734,15 @@ export type Profile = UserProfile;
         gap: 1rem;
         align-items: center;
         padding: 1.25rem 1.5rem;
-        background: #f8fafc;
-        border-bottom: 1px solid #f1f5f9;
+        background: var(--surface-subtle);
+        border-bottom: 1px solid var(--border-subtle);
       }
       .link-icon-wrap {
         width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -761,7 +757,7 @@ export type Profile = UserProfile;
         margin: 0 0 0.15rem;
         font-size: 1.15rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .link-body {
         padding: 1.5rem !important;
@@ -796,7 +792,7 @@ export type Profile = UserProfile;
         gap: 0.35rem;
       }
       .btn-cancel {
-        color: #64748b !important;
+        color: var(--text-muted) !important;
       }
       .error-banner {
         display: flex;
@@ -806,9 +802,9 @@ export type Profile = UserProfile;
         border-radius: 12px;
         margin-top: 1rem;
         font-size: 0.9rem;
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #b91c1c;
+        background: var(--danger-banner-bg);
+        border: 1px solid var(--danger-banner-border);
+        color: var(--danger-strong);
       }
       .success-banner {
         display: flex;
@@ -819,18 +815,16 @@ export type Profile = UserProfile;
         margin-top: 1rem;
         margin-bottom: 1.5rem;
         font-size: 0.9rem;
-        background: #ecfdf5;
-        border: 1px solid #a7f3d0;
-        color: #047857;
+        background: var(--success-banner-bg);
+        border: 1px solid var(--success-banner-border);
+        color: var(--success-strong);
         font-weight: 500;
       }
       .passkey-card {
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
         border-radius: 18px !important;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
         margin-bottom: 1.5rem;
         overflow: hidden;
       }
@@ -839,15 +833,15 @@ export type Profile = UserProfile;
         gap: 1rem;
         align-items: center;
         padding: 1.25rem 1.5rem;
-        background: #f8fafc;
-        border-bottom: 1px solid #f1f5f9;
+        background: var(--surface-subtle);
+        border-bottom: 1px solid var(--border-subtle);
       }
       .passkey-icon-wrap {
         width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -871,7 +865,7 @@ export type Profile = UserProfile;
         margin: 0;
         font-size: 1.15rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .passkey-badge {
         display: inline-flex;
@@ -888,14 +882,14 @@ export type Profile = UserProfile;
         height: 14px;
       }
       .passkey-badge-active {
-        color: #047857;
-        background: #ecfdf5;
-        border: 1px solid #a7f3d0;
+        color: var(--success-strong);
+        background: var(--success-banner-bg);
+        border: 1px solid var(--success-banner-border);
       }
       .passkey-badge-missing {
-        color: #92400e;
-        background: #fffbeb;
-        border: 1px solid #fde68a;
+        color: var(--warning-text);
+        background: var(--warning-bg);
+        border: 1px solid var(--warning-border);
       }
       .passkey-body {
         padding: 1.5rem !important;
@@ -917,20 +911,20 @@ export type Profile = UserProfile;
       .passkey-status-label {
         font-size: 0.95rem;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .passkey-status-detail {
         font-size: 0.875rem;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .btn-delete-passkey {
-        border-color: #fecaca !important;
-        color: #dc2626 !important;
+        border-color: var(--danger-banner-border) !important;
+        color: var(--danger-text) !important;
         font-weight: 600 !important;
         border-radius: 10px !important;
       }
       .btn-delete-passkey:hover:not([disabled]) {
-        background: #fef2f2 !important;
+        background: var(--danger-banner-bg) !important;
       }
       .push-actions {
         display: flex;
@@ -939,8 +933,8 @@ export type Profile = UserProfile;
         flex-wrap: wrap;
       }
       .btn-test-push {
-        border-color: #cbd5e1 !important;
-        color: #2563eb !important;
+        border-color: var(--border-muted) !important;
+        color: var(--primary-accent) !important;
         font-weight: 600 !important;
         border-radius: 10px !important;
       }
@@ -949,7 +943,7 @@ export type Profile = UserProfile;
         text-align: center;
       }
       .loading {
-        color: #64748b;
+        color: var(--text-muted);
         margin-top: 0.75rem;
         font-size: 0.95rem;
       }

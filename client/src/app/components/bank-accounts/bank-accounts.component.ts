@@ -180,10 +180,10 @@ import { getAccountIcon } from '../../utils/material-icons.util';
   styles: [
     `
       .top-toolbar {
-        background: rgba(255, 255, 255, 0.85);
+        background: var(--toolbar-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+        border-bottom: 1px solid var(--toolbar-border);
         position: sticky;
         top: 0;
         z-index: 100;
@@ -200,7 +200,7 @@ import { getAccountIcon } from '../../utils/material-icons.util';
       }
       .back-link {
         font-weight: 500;
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         display: flex;
         align-items: center;
         gap: 0.35rem;
@@ -211,17 +211,17 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         gap: 0.75rem;
       }
       .nav-link {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
       }
       .btn-logout {
-        border-color: rgba(203, 213, 225, 0.8) !important;
-        color: #475569 !important;
+        border-color: var(--btn-outline-border) !important;
+        color: var(--text-secondary) !important;
         font-size: 0.875rem;
       }
       .btn-logout:hover {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
+        background: var(--surface-muted) !important;
+        color: var(--text-main) !important;
       }
       .bank-accounts {
         padding: 2.5rem 1.25rem 4rem;
@@ -256,10 +256,10 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         font-size: 1.85rem;
         font-weight: 700;
         letter-spacing: -0.025em;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .subtitle {
-        color: #64748b;
+        color: var(--text-muted);
         margin: 0;
         font-size: 0.95rem;
         line-height: 1.5;
@@ -286,8 +286,8 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
       }
       .alert-card {
-        background: #fefce8 !important;
-        border: 1px solid #fef08a !important;
+        background: var(--alert-bg) !important;
+        border: 1px solid var(--alert-border) !important;
         border-radius: 14px !important;
         margin-bottom: 2rem;
       }
@@ -295,14 +295,14 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         display: flex;
         gap: 0.85rem;
         align-items: flex-start;
-        color: #854d0e;
+        color: var(--alert-text);
         font-size: 0.9rem;
       }
       .alert-content p {
         margin: 0.25rem 0 0;
       }
       .alert-icon {
-        color: #d97706;
+        color: var(--warning-icon);
       }
       .error-banner {
         display: flex;
@@ -312,9 +312,9 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         border-radius: 12px;
         margin-bottom: 1.5rem;
         font-size: 0.9rem;
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        color: #b91c1c;
+        background: var(--danger-banner-bg);
+        border: 1px solid var(--danger-banner-border);
+        color: var(--danger-strong);
       }
       .section-title-row {
         display: flex;
@@ -325,7 +325,7 @@ import { getAccountIcon } from '../../utils/material-icons.util';
       .section-title-row h2 {
         font-size: 1.2rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
         margin: 0;
         letter-spacing: -0.01em;
       }
@@ -333,23 +333,23 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         font-size: 0.8rem;
         font-weight: 600;
         padding: 0.25rem 0.65rem;
-        background: #e2e8f0;
-        color: #475569;
+        background: var(--badge-neutral-bg);
+        color: var(--text-secondary);
         border-radius: 20px;
       }
       .empty-state-card {
         padding: 3rem 2rem;
         text-align: center;
-        background: #ffffff !important;
+        background: var(--card-bg) !important;
         border-radius: 16px !important;
-        border: 1px dashed #cbd5e1 !important;
+        border: 1px dashed var(--border-muted) !important;
       }
       .empty-icon-wrap {
         width: 60px;
         height: 60px;
         border-radius: 50%;
-        background: #f1f5f9;
-        color: #94a3b8;
+        background: var(--surface-muted);
+        color: var(--text-subtle);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -364,10 +364,10 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         margin: 0 0 0.5rem;
         font-size: 1.1rem;
         font-weight: 600;
-        color: #1e293b;
+        color: var(--text-strong);
       }
       .empty-state-card .empty {
-        color: #64748b;
+        color: var(--text-muted);
         margin: 0 auto;
         max-width: 420px;
         font-size: 0.925rem;
@@ -379,27 +379,25 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         gap: 1.25rem;
       }
       .enrollment-card {
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
         border-radius: 18px !important;
         overflow: hidden;
-        box-shadow:
-          0 4px 6px -1px rgba(15, 23, 42, 0.03),
-          0 2px 4px -2px rgba(15, 23, 42, 0.03) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
         transition:
           transform 0.15s ease,
           box-shadow 0.15s ease;
       }
       .enrollment-card:hover {
-        box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.05) !important;
+        box-shadow: var(--card-shadow-hover) !important;
       }
       .enrollment-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
         padding: 1.25rem 1.5rem;
-        background: #fafafa;
-        border-bottom: 1px solid #f1f5f9;
+        background: var(--card-header-bg);
+        border-bottom: 1px solid var(--border-subtle);
       }
       .institution-info {
         display: flex;
@@ -410,8 +408,8 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -425,11 +423,11 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         margin: 0 0 0.15rem;
         font-size: 1.1rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
       }
       .enrollment-sub {
         font-size: 0.8rem;
-        color: #10b981;
+        color: var(--success-color);
         font-weight: 500;
         display: flex;
         align-items: center;
@@ -440,17 +438,17 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #10b981;
+        background: var(--success-color);
       }
       .btn-disconnect {
-        border-color: #fee2e2 !important;
-        color: #dc2626 !important;
+        border-color: var(--danger-outline-border) !important;
+        color: var(--danger-text) !important;
         font-size: 0.85rem;
         border-radius: 8px !important;
       }
       .btn-disconnect:hover {
-        background: #fef2f2 !important;
-        border-color: #fecaca !important;
+        background: var(--danger-banner-bg) !important;
+        border-color: var(--danger-banner-border) !important;
       }
       .enrollment-body {
         padding: 0.5rem 1rem 1rem;
@@ -463,11 +461,11 @@ import { getAccountIcon } from '../../utils/material-icons.util';
         margin-bottom: 0.25rem;
       }
       .acct-icon {
-        color: #94a3b8;
+        color: var(--text-subtle);
       }
       .name {
         font-weight: 600;
-        color: #1e293b;
+        color: var(--text-strong);
         font-size: 0.95rem;
       }
       .meta {
@@ -479,22 +477,22 @@ import { getAccountIcon } from '../../utils/material-icons.util';
       .chip-digits {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 0.8rem;
-        background: #f1f5f9;
+        background: var(--surface-muted);
         padding: 0.15rem 0.5rem;
         border-radius: 6px;
-        color: #475569;
+        color: var(--text-secondary);
       }
       .chip-type {
         font-size: 0.8rem;
         text-transform: capitalize;
-        color: #64748b;
+        color: var(--text-muted);
       }
       .loading-wrap {
         padding: 1.5rem 1rem;
         text-align: center;
       }
       .loading {
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.9rem;
         margin: 0.75rem 0 0;
       }

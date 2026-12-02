@@ -204,9 +204,7 @@ import {
         align-items: center;
         justify-content: center;
         padding: 1.5rem;
-        background:
-          radial-gradient(circle at 50% 20%, rgba(37, 99, 235, 0.08) 0%, transparent 60%),
-          linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+        background: var(--auth-bg);
       }
       .login-container {
         width: 100%;
@@ -237,11 +235,9 @@ import {
         width: 100%;
         padding: 2.25rem 1.75rem 1.75rem;
         border-radius: 20px !important;
-        box-shadow:
-          0 20px 35px -10px rgba(15, 23, 42, 0.08),
-          0 1px 3px rgba(15, 23, 42, 0.04) !important;
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        box-shadow: var(--auth-card-shadow) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
       }
       .login-header {
         display: flex;
@@ -254,17 +250,17 @@ import {
         margin: 0;
         font-size: 1.75rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
         letter-spacing: -0.02em;
       }
       .subtitle {
         margin-top: 0.35rem;
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.925rem;
       }
       .sandbox-banner {
-        background: rgba(37, 99, 235, 0.04);
-        border: 1px solid rgba(37, 99, 235, 0.15);
+        background: var(--info-banner-bg);
+        border: 1px solid var(--info-banner-border);
         border-radius: 14px;
         padding: 0.85rem 1rem;
         margin-bottom: 1.5rem;
@@ -273,7 +269,7 @@ import {
         display: flex;
         align-items: center;
         gap: 0.45rem;
-        color: #1e40af;
+        color: var(--info-banner-text);
         font-size: 0.85rem;
         font-weight: 600;
         margin-bottom: 0.5rem;
@@ -282,7 +278,7 @@ import {
         font-size: 18px;
         width: 18px;
         height: 18px;
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .dev-badge {
         margin-left: auto;
@@ -290,15 +286,15 @@ import {
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #1d4ed8;
-        background: rgba(37, 99, 235, 0.12);
+        color: var(--primary-text);
+        background: var(--info-badge-bg);
         padding: 0.15rem 0.5rem;
         border-radius: 9999px;
       }
       .sandbox-note {
         margin: 0 0 0.6rem;
         font-size: 0.8rem;
-        color: #475569;
+        color: var(--text-secondary);
         line-height: 1.4;
       }
       .sandbox-creds {
@@ -313,16 +309,16 @@ import {
         font-size: 0.825rem;
       }
       .cred-label {
-        color: #64748b;
+        color: var(--text-muted);
       }
       .sandbox-banner code {
-        background: #ffffff;
-        border: 1px solid rgba(203, 213, 225, 0.8);
+        background: var(--card-bg);
+        border: 1px solid var(--btn-outline-border);
         padding: 0.2rem 0.5rem;
         border-radius: 6px;
         font-size: 0.85em;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--text-main);
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
       .form {
@@ -353,8 +349,8 @@ import {
       .btn-secondary {
         height: 44px;
         border-radius: 12px !important;
-        border-color: #cbd5e1 !important;
-        color: #334155 !important;
+        border-color: var(--border-muted) !important;
+        color: var(--text-body) !important;
         font-weight: 600 !important;
         display: flex;
         align-items: center;
@@ -362,7 +358,7 @@ import {
         gap: 0.4rem;
       }
       .btn-link {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
         font-size: 0.9rem;
         margin-top: 0.25rem;
@@ -377,12 +373,12 @@ import {
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        background: rgba(239, 68, 68, 0.08);
-        border: 1px solid rgba(239, 68, 68, 0.2);
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-banner-border);
         padding: 0.75rem 1rem;
         border-radius: 12px;
         margin-top: 1rem;
-        color: #dc2626;
+        color: var(--danger-text);
       }
       .error-banner mat-icon {
         font-size: 20px;

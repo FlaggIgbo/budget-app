@@ -272,9 +272,7 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         align-items: center;
         justify-content: center;
         padding: 1.5rem;
-        background:
-          radial-gradient(circle at 50% 20%, rgba(37, 99, 235, 0.08) 0%, transparent 60%),
-          linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+        background: var(--auth-bg);
       }
       .signup-container {
         width: 100%;
@@ -305,11 +303,9 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         width: 100%;
         padding: 2.25rem 1.75rem 1.75rem;
         border-radius: 20px !important;
-        box-shadow:
-          0 20px 35px -10px rgba(15, 23, 42, 0.08),
-          0 1px 3px rgba(15, 23, 42, 0.04) !important;
-        background: #ffffff !important;
-        border: 1px solid rgba(226, 232, 240, 0.9) !important;
+        box-shadow: var(--auth-card-shadow) !important;
+        background: var(--card-bg) !important;
+        border: 1px solid var(--card-border-subtle) !important;
       }
       .signup-header {
         display: flex;
@@ -322,12 +318,12 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         margin: 0;
         font-size: 1.65rem;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--text-main);
         letter-spacing: -0.02em;
       }
       .subtitle {
         margin-top: 0.35rem;
-        color: #64748b;
+        color: var(--text-muted);
         font-size: 0.925rem;
       }
       .verified-phone-banner {
@@ -335,9 +331,9 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         align-items: center;
         justify-content: center;
         gap: 0.4rem;
-        background: #ecfdf5;
-        border: 1px solid #a7f3d0;
-        color: #047857;
+        background: var(--success-banner-bg);
+        border: 1px solid var(--success-banner-border);
+        color: var(--success-strong);
         border-radius: 12px;
         padding: 0.65rem 1rem;
         font-size: 0.875rem;
@@ -353,27 +349,27 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         align-items: center;
         justify-content: center;
         gap: 0.45rem;
-        background: rgba(37, 99, 235, 0.04);
-        border: 1px solid rgba(37, 99, 235, 0.15);
+        background: var(--info-banner-bg);
+        border: 1px solid var(--info-banner-border);
         border-radius: 12px;
         padding: 0.6rem 0.9rem;
         margin-bottom: 1.25rem;
         font-size: 0.825rem;
-        color: #1e40af;
+        color: var(--info-banner-text);
       }
       .sandbox-banner mat-icon {
         font-size: 18px;
         width: 18px;
         height: 18px;
-        color: #2563eb;
+        color: var(--primary-accent);
       }
       .sandbox-banner code {
-        background: #ffffff;
-        border: 1px solid rgba(203, 213, 225, 0.8);
+        background: var(--card-bg);
+        border: 1px solid var(--btn-outline-border);
         padding: 0.15rem 0.45rem;
         border-radius: 6px;
         font-weight: 600;
-        color: #0f172a;
+        color: var(--text-main);
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
       .form,
@@ -389,16 +385,16 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         text-align: center;
         gap: 0.75rem;
         padding: 1.15rem 1rem;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--surface-subtle);
+        border: 1px solid var(--card-border);
         border-radius: 14px;
       }
       .passkey-icon-circle {
         width: 48px;
         height: 48px;
         border-radius: 50%;
-        background: #eef2ff;
-        color: #2563eb;
+        background: var(--primary-soft-bg);
+        color: var(--primary-accent);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -411,18 +407,18 @@ export const PASSKEY_SERVER_ERROR_WARNING =
       .passkey-description {
         margin: 0;
         font-size: 0.9rem;
-        color: #475569;
+        color: var(--text-secondary);
         line-height: 1.5;
       }
       .warning-banner {
         display: flex;
         align-items: flex-start;
         gap: 0.6rem;
-        background: #fffbeb;
-        border: 1px solid #fde68a;
+        background: var(--warning-bg);
+        border: 1px solid var(--warning-border);
         padding: 0.85rem 1rem;
         border-radius: 12px;
-        color: #92400e;
+        color: var(--warning-text);
         font-size: 0.875rem;
         line-height: 1.45;
       }
@@ -430,7 +426,7 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         font-size: 20px;
         width: 20px;
         height: 20px;
-        color: #d97706;
+        color: var(--warning-icon);
         flex-shrink: 0;
         margin-top: 1px;
       }
@@ -472,8 +468,8 @@ export const PASSKEY_SERVER_ERROR_WARNING =
       .btn-skip-passkey {
         height: 44px;
         border-radius: 12px !important;
-        border-color: #cbd5e1 !important;
-        color: #475569 !important;
+        border-color: var(--border-muted) !important;
+        color: var(--text-secondary) !important;
         font-weight: 600 !important;
       }
       .secondary-actions {
@@ -483,7 +479,7 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         margin-top: 0.25rem;
       }
       .btn-link {
-        color: #475569 !important;
+        color: var(--text-secondary) !important;
         font-weight: 500;
         font-size: 0.9rem;
       }
@@ -497,12 +493,12 @@ export const PASSKEY_SERVER_ERROR_WARNING =
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        background: rgba(239, 68, 68, 0.08);
-        border: 1px solid rgba(239, 68, 68, 0.2);
+        background: var(--danger-bg);
+        border: 1px solid var(--danger-banner-border);
         padding: 0.75rem 1rem;
         border-radius: 12px;
         margin-top: 1rem;
-        color: #dc2626;
+        color: var(--danger-text);
       }
       .error-banner mat-icon {
         font-size: 20px;
