@@ -58,6 +58,7 @@ describe('PushNotificationService (Native MDN Push API & PushSubscription)', () 
       Promise.resolve({ pushManager: mockPushManager } as unknown as ServiceWorkerRegistration)
     );
     spyOn(Notification, 'requestPermission').and.returnValue(Promise.resolve('granted'));
+    spyOn(service, 'savePushStateInIndexedDb').and.returnValue(Promise.resolve());
 
     const subscribePromise = service.subscribe();
     await Promise.resolve();
