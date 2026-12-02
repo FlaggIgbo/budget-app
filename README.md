@@ -10,16 +10,16 @@ A personal budgeting web application for tracking net worth, cash flow, spending
 - **PWA, Offline Queue & Push Notifications** — Installable progressive web app with offline action queueing and Web Push notifications.
 - **AI Financial Assistant** — Chat interface for budgeting and cash-flow questions grounded in your account data and bank statements.
 
-## Tech Stack
+## Tech Stack & Hosted Services
 
-- **Frontend**: Angular + Angular Material (PWA)
-- **Backend**: Node.js + Express
-- **Database**: PostgreSQL (Sequelize ORM)
-- **Cache & Sessions**: Redis
-- **Background Jobs**: RabbitMQ
+- **Frontend**: Angular + Angular Material (PWA), hosted on **Vercel** (with Edge Middleware routing Preview builds to Render Dev)
+- **Backend**: Node.js + Express, hosted on **Render** (`budget-app-api` prod & `budget-app-api-dev` dev)
+- **Database**: PostgreSQL (Sequelize ORM), hosted on **Neon** (`production` & `dev` branches)
+- **Cache & Sessions**: Redis, hosted on **Upstash**
+- **Background Jobs**: RabbitMQ, hosted on **CloudAMQP**
 - **Object Storage**: MinIO (local dev) / Cloudflare R2 (production)
-- **Observability & SRE**: Better Stack (hosted logs/errors with `session_id` correlation), optional local Grafana + Prometheus + Loki + Alloy stack (`npm run sre:up`)
-- **Integrations**: Plaid (banking), Gemini (AI chat), Web Push (checking deposit & sync alerts)
+- **Analytics, Observability & SRE**: **PostHog** (analytics/observability), structured logging with `session_id` correlation, optional local Grafana + Prometheus + Loki + Alloy stack (`npm run sre:up`)
+- **Integrations**: Plaid (banking), Gemini (`gemini-2.5-flash` AI chat), Web Push (checking deposit & sync alerts)
 
 ## Project Structure
 
@@ -86,12 +86,6 @@ npm run format        # Format files with Prettier
 ```
 
 ## TODO / Roadmap
-
-- [ ] **Hosted Free-Tier Infrastructure Migration (Neon, Upstash, CloudAMQP)**
-  - **PostgreSQL**: Use **Neon** for hosted PostgreSQL.
-  - **Redis**: Use **Upstash** for hosted Redis (OTP codes and session TTLs).
-  - **RabbitMQ**: Use **CloudAMQP** for hosted RabbitMQ (bank sync and Web Push event consumers).
-  - **Vercel Preview -> Render Dev**: Configure `API_PROXY_TARGET` in Vercel Preview environment variables to point to the Render development backend URL.
 
 - [ ] **Automated Bank-to-Budget Sync & Zero-Downtime Rule Engine**
   - **Overview**: Ingest real bank/credit card transactions automatically, run deduplication, and classify them into budget buckets.

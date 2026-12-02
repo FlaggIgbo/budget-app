@@ -48,6 +48,99 @@ let channel: any = null;
 let connectingPromise: Promise<any> | null = null;
 let customChannelFactory: (() => Promise<any>) | null = null;
 
+function matchesTopicPattern(pattern: string, routingKey: string): boolean {
+  const patternParts = pattern.split('.');
+  const keyParts = routingKey.split('.');
+
+  const match = (pi: number, ki: number): boolean => {
+    if (pi === patternParts.length && ki === keyParts.length) return true;
+    if (pi === patternParts.length) return false;
+    const token = patternParts[pi];
+    if (token === '#') {
+      for (let skip = ki; skip <= keyParts.length; skip++) {
+        if (match(pi + 1, skip)) return true;
+      }
+      return false;
+    }
+    if (ki === keyParts.length) return false;
+    if (token === '*' || token === keyParts[ki]) {
+      return match(pi + 1, ki + 1);
+    }
+    return false;
+  };
+
+  return match(0, 0);
+}
+
+/** Lightweight in-memory AMQP topic channel used when RABBITMQ_URL=memory (e.g. Render Dev). */
+function createInMemoryChannel() {
+  const bindings = new Map<string, Set<string>>();
+  const consumers = new Map<string, Array<(msg: any) => Promise<void> | void>>();
+  let consumerSeq = 0;
+
+  return {
+    async assertExchange(_exchange: string, _type: string, _options?: Record<string, any>) {
+      return { exchange: EVENTS_EXCHANGE };
+    },
+    async assertQueue(queueName: string, _options?: Record<string, any>) {
+      if (!bindings.has(queueName)) {
+        bindings.set(queueName, new Set());
+      }
+      return {
+        queue: queueName,
+        messageCount: 0,
+        consumerCount: consumers.get(queueName)?.length || 0,
+      };
+    },
+    async bindQueue(queueName: string, _exchange: string, routingKey: string) {
+      if (!bindings.has(queueName)) {
+        bindings.set(queueName, new Set());
+      }
+      bindings.get(queueName)!.add(routingKey);
+    },
+    async prefetch(_count: number) {},
+    async consume(queueName: string, onMessage: (msg: any) => Promise<void> | void) {
+      const list = consumers.get(queueName) || [];
+      list.push(onMessage);
+      consumers.set(queueName, list);
+      return { consumerTag: `mem-consumer-${++consumerSeq}` };
+    },
+    publish(
+      _exchange: string,
+      routingKey: string,
+      content: Buffer,
+      properties: Record<string, any> = {}
+    ) {
+      for (const [queueName, keys] of bindings.entries()) {
+        const matched = Array.from(keys).some((pattern) =>
+          matchesTopicPattern(pattern, routingKey)
+        );
+        if (!matched) continue;
+        const queueConsumers = consumers.get(queueName);
+        if (!queueConsumers || queueConsumers.length === 0) continue;
+        const msg = {
+          content,
+          fields: { routingKey, exchange: EVENTS_EXCHANGE },
+          properties,
+        };
+        for (const handler of queueConsumers) {
+          queueMicrotask(() => {
+            Promise.resolve(handler(msg)).catch(() => {});
+          });
+        }
+      }
+      return true;
+    },
+    ack(_msg: any) {},
+    nack(_msg: any, _allUpTo?: boolean, _requeue?: boolean) {},
+    on(_event: string, _listener: (...args: any[]) => void) {},
+    async close() {
+      bindings.clear();
+      consumers.clear();
+    },
+  };
+}
+
 // Allow tests to inject an AMQP-compatible channel factory
 function setChannelFactory(factory: (() => Promise<any>) | null) {
   customChannelFactory = factory;
@@ -75,6 +168,13 @@ async function getChannel(): Promise<any> {
       }
 
       const { rabbitmqUrl } = getEnvConfig();
+      if (rabbitmqUrl === 'memory') {
+        const ch = createInMemoryChannel();
+        await ch.assertExchange(EVENTS_EXCHANGE, 'topic', { durable: true });
+        channel = ch;
+        return ch;
+      }
+
       const conn = await amqp.connect(rabbitmqUrl);
       conn.on('error', (err) => {
         sentryService.captureException(err, {

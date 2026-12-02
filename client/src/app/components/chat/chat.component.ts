@@ -19,6 +19,7 @@ import {
 } from '../../services/chat.service';
 import { AuthService } from '../../services/auth.service';
 import { OfflineQueueService } from '../../services/offline-queue.service';
+import { PostHogService } from '../../services/posthog.service';
 
 @Component({
   selector: 'app-chat',
@@ -551,6 +552,7 @@ export class ChatComponent {
     private chatService: ChatService,
     private auth: AuthService,
     private offlineQueue: OfflineQueueService,
+    private posthog: PostHogService,
     destroyRef: DestroyRef
   ) {
     // Append replayed chat answers automatically when offline queued questions sync
@@ -578,10 +580,10 @@ export class ChatComponent {
 
   useSuggestedPrompt(prompt: string) {
     this.question = prompt;
-    this.sendQuestion();
+    this.sendQuestion('suggested_prompt');
   }
 
-  sendQuestion() {
+  sendQuestion(questionSource: 'suggested_prompt' | 'freeform' = 'freeform') {
     const trimmed = this.question.trim();
     if (!trimmed) {
       return;
@@ -598,6 +600,7 @@ export class ChatComponent {
     this.question = '';
     this.loading.set(true);
     this.error.set(null);
+    this.posthog.capture('financial_assistant_question_asked', { question_source: questionSource });
 
     this.chatService.askQuestion(trimmed, currentHistory).subscribe({
       next: (res) => {

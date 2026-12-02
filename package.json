@@ -18,6 +18,7 @@
     "lint:fix:server": "cd server && npx eslint . --fix",
     "lint:fix:client": "cd client && npx ng lint --fix",
     "typecheck": "tsc --noEmit && cd server && npm run typecheck",
+    "build": "npm run typecheck && cd client && npm run build",
     "test": "npm run test:server && npm run test:client",
     "test:server": "cd server && npm test",
     "test:client": "cd client && npm test -- --no-watch --browsers=ChromeHeadless",
@@ -33,5 +34,9 @@
     "prettier": "^3.8.1",
     "tsx": "^4.19.2",
     "typescript": "~5.7.2"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16"
   }
 }

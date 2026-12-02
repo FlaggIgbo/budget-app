@@ -37,3 +37,4 @@ recordings/
 
 # Internal docs (never commit)
 docs/internal/
+.neon

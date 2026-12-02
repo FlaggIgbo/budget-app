@@ -3,10 +3,10 @@ import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 
 // ============================================================================
-// STRUCTURED LOGGER & BETTER STACK LOGS SERVICE
+// STRUCTURED LOGGER SERVICE
 // Correlates every log line with request_id, session_id, and user_id via
-// AsyncLocalStorage, emits JSON to stdout/stderr, and forwards logs to
-// Better Stack (https://betterstack.com/) when BETTERSTACK_SOURCE_TOKEN is set.
+// AsyncLocalStorage, emits JSON to stdout/stderr, and optionally forwards logs
+// to local Loki when LOKI_URL is set.
 // ============================================================================
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -34,14 +34,6 @@ function updateLogContext(patch: Partial<LogContext>): void {
   if (store) {
     Object.assign(store, patch);
   }
-}
-
-function getBetterStackEndpoint(): string {
-  const host = (process.env.BETTERSTACK_INGESTING_HOST || 'in.logs.betterstack.com')
-    .trim()
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '');
-  return `https://${host}`;
 }
 
 function getLokiPushUrl(): string | null {
@@ -81,25 +73,6 @@ function shipToLoki(payload: Record<string, any>): void {
   });
 }
 
-function shipToBetterStack(payload: Record<string, any>): void {
-  const sourceToken = (process.env.BETTERSTACK_SOURCE_TOKEN || '').trim();
-  if (!sourceToken || process.env.NODE_ENV === 'test') {
-    return;
-  }
-
-  // Fire-and-forget HTTP ingestion into Better Stack Logs
-  fetch(getBetterStackEndpoint(), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${sourceToken}`,
-    },
-    body: JSON.stringify(payload),
-  }).catch(() => {
-    // Never let telemetry transport errors break application traffic
-  });
-}
-
 function buildLogEntry(
   level: LogLevel,
   message: string,
@@ -135,7 +108,6 @@ function emit(level: LogLevel, message: string, meta: Record<string, any> = {}) 
     }
   }
 
-  shipToBetterStack(entry);
   shipToLoki(entry);
   return entry;
 }
@@ -160,7 +132,6 @@ export = {
   runWithLogContext,
   getLogContext,
   updateLogContext,
-  getBetterStackEndpoint,
   getLokiPushUrl,
   buildLogEntry,
   emit,

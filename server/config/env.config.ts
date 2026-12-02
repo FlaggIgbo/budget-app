@@ -85,8 +85,6 @@ function getEnvConfig() {
     cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
     geminiApiKey: process.env.GEMINI_API_KEY || '',
     sentryDsn: process.env.SENTRY_DSN || '',
-    betterStackSourceToken: process.env.BETTERSTACK_SOURCE_TOKEN || '',
-    betterStackIngestingHost: process.env.BETTERSTACK_INGESTING_HOST || 'in.logs.betterstack.com',
     vapidSubject: process.env.VAPID_SUBJECT || 'mailto:support@budgetapp.local',
     vapidConfigured: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
   };

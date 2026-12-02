@@ -1,5 +1,6 @@
-import { ErrorHandler, Injectable } from '@angular/core';
+import { ErrorHandler, inject, Injectable } from '@angular/core';
 import { environment } from '../../environments/environment';
+import { PostHogService } from './posthog.service';
 
 // ============================================================================
 // SENTRY ERROR & ISSUE LOGGING SERVICE (FRONTEND STUB)
@@ -46,9 +47,11 @@ export class SentryService {
 
 @Injectable()
 export class SentryErrorHandler implements ErrorHandler {
-  constructor(private sentry: SentryService) {}
+  private readonly sentry = inject(SentryService);
+  private readonly posthog = inject(PostHogService);
 
   handleError(error: unknown): void {
+    this.posthog.captureException(error);
     this.sentry.captureException(error, { source: 'AngularErrorHandler' });
   }
 }

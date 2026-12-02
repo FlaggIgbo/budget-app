@@ -4,7 +4,61 @@ import http = require('node:http');
 import net = require('node:net');
 import path = require('node:path');
 import { execSync, spawn, type ChildProcess } from 'node:child_process';
-import { chromium } from 'playwright';
+import { chromium, devices, type Browser, type BrowserContextOptions } from 'playwright';
+
+interface E2EProfile {
+  id: 'chrome-web' | 'chrome-ios';
+  label: string;
+  contextOptions: BrowserContextOptions & {
+    viewport: { width: number; height: number };
+  };
+}
+
+const IPHONE_15 = devices['iPhone 15'];
+const CHROME_IOS_USER_AGENT =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1';
+
+const ALL_E2E_PROFILES: E2EProfile[] = [
+  {
+    id: 'chrome-web',
+    label: 'Chrome Web (Desktop)',
+    contextOptions: {
+      viewport: { width: 1280, height: 850 },
+      isMobile: false,
+      hasTouch: false,
+      deviceScaleFactor: 1,
+    },
+  },
+  {
+    id: 'chrome-ios',
+    label: 'Chrome iOS (iPhone 15 / CriOS)',
+    contextOptions: {
+      viewport: IPHONE_15.viewport,
+      deviceScaleFactor: IPHONE_15.deviceScaleFactor,
+      isMobile: true,
+      hasTouch: true,
+      userAgent: CHROME_IOS_USER_AGENT,
+    },
+  },
+];
+
+function resolveSelectedProfiles(): E2EProfile[] {
+  const raw = (process.env.E2E_PROFILES || '').trim();
+  if (!raw) {
+    return ALL_E2E_PROFILES;
+  }
+  const requested = raw
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  const selected = ALL_E2E_PROFILES.filter((profile) => requested.includes(profile.id));
+  if (selected.length === 0) {
+    throw new Error(
+      `Invalid E2E_PROFILES="${raw}". Valid values: ${ALL_E2E_PROFILES.map((p) => p.id).join(', ')}`
+    );
+  }
+  return selected;
+}
 
 // When run via tsx, esbuild injects `__name(fn, "name")` helpers into named
 // functions. Callbacks passed to page.evaluate()/addInitScript() are serialized
@@ -198,47 +252,22 @@ function startStaticSpaServer(
   });
 }
 
-async function main() {
+async function runE2EForProfile(
+  browser: Browser,
+  webUrl: string,
+  profile: E2EProfile
+): Promise<string | null> {
+  console.log('\n========================================================================');
+  console.log(
+    `📱 Running E2E Profile: ${profile.label} (${profile.contextOptions.viewport.width}x${profile.contextOptions.viewport.height})`
+  );
   console.log('========================================================================');
-  console.log('🎬 Starting Playwright E2E Tests (Real Express API + Browser Automation)');
-  console.log(`   Recording Folder: ${DOWNLOADS_DIR}`);
-  console.log('========================================================================\n');
-
-  let localServer: http.Server | null = null;
-  let apiChild: ChildProcess | null = null;
-  let apiBaseUrl = (process.env.API_URL || '').replace(/\/+$/, '');
-  let webUrl = TARGET_URL ? TARGET_URL.replace(/\/+$/, '') : '';
-
-  if (!isRemote) {
-    ensureClientBuild();
-    const started = await startStaticSpaServer(() => apiBaseUrl);
-    localServer = started.server;
-    webUrl = started.baseUrl;
-    console.log(`✅ Local SPA server listening at ${webUrl}`);
-
-    if (!apiBaseUrl) {
-      const startedApi = await startRealApiServer(webUrl);
-      apiChild = startedApi.child;
-      apiBaseUrl = startedApi.apiBaseUrl;
-    }
-    console.log(`✅ Proxying /api/* to real Express API at ${apiBaseUrl}\n`);
-  }
-
-  fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
-  fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
-
-  const isHeadless = process.env.HEADLESS === 'true' || process.env.CI === 'true';
-  console.log(`🌐 Launching Chromium browser (headless: ${isHeadless})...`);
-  const browser = await chromium.launch({
-    headless: isHeadless,
-    slowMo: isHeadless ? 0 : 350,
-  });
 
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 850 },
+    ...profile.contextOptions,
     recordVideo: {
       dir: DOWNLOADS_DIR,
-      size: { width: 1280, height: 850 },
+      size: profile.contextOptions.viewport,
     },
   });
 
@@ -259,8 +288,8 @@ async function main() {
     },
   });
 
-  // Unique 4-digit suffix so repeated E2E runs against a persistent local DB don't collide
-  const runSuffix = String(Date.now()).slice(-4);
+  // Unique 4-digit suffix per profile run so repeated/multi-profile runs don't collide
+  const runSuffix = String(crypto.randomInt(1000, 9999));
   const signupPhone = `+1555999${runSuffix}`;
   const signupEmail = `jordan.${runSuffix}@example.com`;
   const tempProfileEmail = `alex.${runSuffix}@example.com`;
@@ -699,14 +728,12 @@ async function main() {
     );
     console.log('   ✅ Reconnected online: IndexedDB queue replayed automatically and cleared');
 
-    console.log('\n========================================================================');
-    console.log('🎉 ALL PLAYWRIGHT E2E FLOW TESTS PASSED (REAL API)!');
-    console.log('========================================================================');
+    console.log(`\n✅ [${profile.label}] ALL 7 PLAYWRIGHT E2E SUITES PASSED!`);
   } catch (err) {
     testFailed = true;
     throw err;
   } finally {
-    // Restore the seeded dev account's email & phone so repeated local runs stay idempotent
+    // Restore the seeded dev account's email & phone so subsequent profiles & runs stay idempotent
     if (profileContactModified) {
       try {
         await context.setOffline(false);
@@ -731,13 +758,12 @@ async function main() {
     const video = page.video();
     await page.close();
     await context.close();
-    await browser.close();
 
     if (video) {
       const origVideoPath = await video.path();
       if (retainVideo) {
-        console.log('\n💾 Retaining failure video recording...');
-        const repoVideoPath = path.join(RECORDINGS_DIR, 'e2e-flow.webm');
+        console.log(`\n💾 Retaining failure video recording for ${profile.label}...`);
+        const repoVideoPath = path.join(RECORDINGS_DIR, `e2e-flow-${profile.id}.webm`);
         try {
           fs.copyFileSync(origVideoPath, repoVideoPath);
           videoPath = repoVideoPath;
@@ -754,6 +780,69 @@ async function main() {
         }
       }
     }
+  }
+
+  return videoPath;
+}
+
+async function main() {
+  const profiles = resolveSelectedProfiles();
+
+  console.log('========================================================================');
+  console.log('🎬 Starting Playwright E2E Tests (Real Express API + Browser Automation)');
+  console.log(`   Profiles: ${profiles.map((p) => p.label).join(', ')}`);
+  console.log(`   Recording Folder: ${DOWNLOADS_DIR}`);
+  console.log('========================================================================\n');
+
+  let localServer: http.Server | null = null;
+  let apiChild: ChildProcess | null = null;
+  let browser: Browser | null = null;
+  let apiBaseUrl = (process.env.API_URL || '').replace(/\/+$/, '');
+  let webUrl = TARGET_URL ? TARGET_URL.replace(/\/+$/, '') : '';
+  const videoPaths: string[] = [];
+
+  try {
+    if (!isRemote) {
+      ensureClientBuild();
+      const started = await startStaticSpaServer(() => apiBaseUrl);
+      localServer = started.server;
+      webUrl = started.baseUrl;
+      console.log(`✅ Local SPA server listening at ${webUrl}`);
+
+      if (!apiBaseUrl) {
+        const startedApi = await startRealApiServer(webUrl);
+        apiChild = startedApi.child;
+        apiBaseUrl = startedApi.apiBaseUrl;
+      }
+      console.log(`✅ Proxying /api/* to real Express API at ${apiBaseUrl}\n`);
+    }
+
+    fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
+    fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
+
+    const isHeadless = process.env.HEADLESS === 'true' || process.env.CI === 'true';
+    console.log(`🌐 Launching Chromium browser (headless: ${isHeadless})...`);
+    browser = await chromium.launch({
+      headless: isHeadless,
+      slowMo: isHeadless ? 0 : 350,
+    });
+
+    for (const profile of profiles) {
+      const savedVideo = await runE2EForProfile(browser, webUrl, profile);
+      if (savedVideo) {
+        videoPaths.push(savedVideo);
+      }
+    }
+
+    console.log('\n========================================================================');
+    console.log(
+      `🎉 ALL PLAYWRIGHT E2E FLOW TESTS PASSED (${profiles.map((p) => p.id).join(' + ')})!`
+    );
+    console.log('========================================================================');
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
 
     if (apiChild) {
       apiChild.kill('SIGTERM');
@@ -764,7 +853,7 @@ async function main() {
     }
   }
 
-  return videoPath;
+  return videoPaths;
 }
 
 if (require.main === module) {

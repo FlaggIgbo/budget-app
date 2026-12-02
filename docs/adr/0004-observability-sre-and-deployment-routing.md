@@ -18,21 +18,21 @@ As Budget App matured toward production deployment (Angular SPA on Vercel, Expre
 
 ## Decision Drivers
 - Trace every HTTP request, error, and background event by `session_id`, `user_id`, and `request_id` without ever logging secret session tokens.
-- Support Better Stack (`betterstack.com`) for hosted SRE while offering an opt-in local Grafana/Prometheus/Loki/Alloy stack for `k6` load testing.
+- Support hosted observability/SRE (migrated to PostHog) while offering an opt-in local Grafana/Prometheus/Loki/Alloy stack for `k6` load testing.
 - Strictly isolate Vercel Preview deployments from the Production Render backend.
 - Catch lint, type, unit, and real-API E2E regressions before code can merge to `main`.
 
 ## Considered Options
-- **Hosted SRE:** Sentry vs. Uptime Kuma vs. **Better Stack** (Sentry was only stubbed; Uptime Kuma only checks HTTP uptime and cannot search structured session logs; Better Stack provides both structured log search and uptime monitoring).
+- **Hosted SRE:** Sentry vs. Uptime Kuma vs. hosted log/observability tooling (later migrated to PostHog).
 - **Local SRE:** Always-on containers vs. **Opt-in Docker Compose `sre` profile** (`--profile sre`).
 - **Vercel Preview routing:** Static `vercel.json` rewrites (cannot read env vars per environment) vs. **Vercel Edge Routing Middleware (`client/middleware.js`)**.
 - **Playwright E2E:** Mocked `/api/**` routes vs. **Real Express API + Postgres/Redis/RabbitMQ service containers**.
 
 ## Decision Outcome
-1. **Better Stack SRE & `AsyncLocalStorage` Session Correlation (`logger.service.ts`, `requestLogger.ts`, `sentry.service.ts`):**
+1. **`AsyncLocalStorage` Session Correlation (`logger.service.ts`, `requestLogger.ts`, `sentry.service.ts`):**
    - `session.service.ts` generates a non-secret `sess_<uuid>` per session (stored in Redis alongside `userId`) and binds `session_id` + `user_id` into Node's `AsyncLocalStorage` log context.
    - `requestLogger.ts` assigns `X-Request-Id` and emits structured JSON `http_request` logs; `requireAuth.ts` emits `X-Session-Id`.
-   - `logger.service.ts` ships JSON logs to Better Stack (`BETTERSTACK_SOURCE_TOKEN`) and/or local Loki (`LOKI_URL`). Converted `sentry.service.ts` to forward all `captureException` / `captureMessage` calls through `logger.service.ts` to Better Stack.
+   - `logger.service.ts` emits JSON logs and optionally ships them to local Loki (`LOKI_URL`), with `sentry.service.ts` forwarding `captureException` / `captureMessage` calls through `logger.service.ts`.
 2. **Opt-in Local SRE Stack (`docker-compose.yml`, `localhost-sre/`, `metrics.service.ts`):**
    - Added `prom-client` metrics at `GET /metrics` (`budget_app_http_requests_total`, `budget_app_http_request_duration_seconds`, `budget_app_http_requests_in_flight`, and Node.js runtime metrics).
    - Added Grafana (`3000`), Prometheus (`9090`, scraping `host.docker.internal:4000/metrics` every 5s), Loki (`3100`), and Alloy (`12345`) under `profiles: ['sre']` (`npm run sre:up` / `npm run sre:down`) with a pre-built `k6` Grafana dashboard.
@@ -45,7 +45,7 @@ As Budget App matured toward production deployment (Angular SPA on Vercel, Expre
 
 ## Consequences
 ### Positive Impacts
-- End-to-end session observability (`session_id`, `user_id`, `request_id`) in both Better Stack and local Grafana/Loki.
+- End-to-end session observability (`session_id`, `user_id`, `request_id`) in structured logs and local Grafana/Loki.
 - One-command local SRE dashboards (`npm run sre:up`) for `k6` load testing without impacting daily dev resource usage.
 - Vercel Preview builds can no longer accidentally mutate production data.
 - CI validates the real backend + frontend integration before any merge triggers Vercel/Render deploys.
@@ -55,7 +55,7 @@ As Budget App matured toward production deployment (Angular SPA on Vercel, Expre
 - CI runtime increases modestly due to Playwright Chromium installation and real-API E2E execution.
 
 ## Validation & Benchmarks
-- Unit tests in [`server/test/logger.test.ts`](../../server/test/logger.test.ts) verify `AsyncLocalStorage` propagation, `sess_` ID generation, Better Stack endpoint normalization, and sliding session TTL refresh.
+- Unit tests in [`server/test/logger.test.ts`](../../server/test/logger.test.ts) verify `AsyncLocalStorage` propagation, `sess_` ID generation, and sliding session TTL refresh.
 - Verified `npm run test:e2e` passes all 7 suites against real Express + PostgreSQL + Redis + RabbitMQ.
 - Verified `GET /metrics`, Prometheus, Grafana, Loki, and Alloy health checks locally.
 

@@ -19,6 +19,7 @@ import {
 import { AuthService } from '../../services/auth.service';
 import { PwaService } from '../../services/pwa.service';
 import { OfflineQueueService } from '../../services/offline-queue.service';
+import { PostHogService } from '../../services/posthog.service';
 import { getAccountIcon, getCategoryIcon } from '../../utils/material-icons.util';
 
 export interface InstitutionGroup {
@@ -1250,6 +1251,7 @@ export class DashboardComponent implements OnInit {
     private auth: AuthService,
     private pwa: PwaService,
     private offlineQueue: OfflineQueueService,
+    private posthog: PostHogService,
     destroyRef: DestroyRef
   ) {
     // Check API health status
@@ -1318,6 +1320,9 @@ export class DashboardComponent implements OnInit {
     this.syncing.set(true);
     this.bank.syncTransactions().subscribe({
       next: (res) => {
+        this.posthog.capture('bank_transactions_sync_requested', {
+          queued: Boolean((res as { queued?: boolean })?.queued),
+        });
         this.syncing.set(false);
         if (!(res as { queued?: boolean })?.queued) {
           this.loadDashboardData();
@@ -1337,6 +1342,9 @@ export class DashboardComponent implements OnInit {
     this.disconnecting.set(enrollmentId);
     this.bank.deleteEnrollment(enrollmentId).subscribe({
       next: (res) => {
+        this.posthog.capture('bank_account_disconnected', {
+          queued: Boolean((res as unknown as { queued?: boolean })?.queued),
+        });
         this.disconnecting.set(null);
         if (!(res as unknown as { queued?: boolean })?.queued) {
           this.loadDashboardData();

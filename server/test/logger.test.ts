@@ -4,16 +4,10 @@ import db = require('../models');
 import logger = require('../services/infrastructure/logger.service');
 import sessionService = require('../services/authentication/session.service');
 
-describe('Structured Logger & Session ID Correlation (Better Stack)', () => {
-  const originalHost = process.env.BETTERSTACK_INGESTING_HOST;
+describe('Structured Logger & Session ID Correlation', () => {
   const origFindByPk = db.User.findByPk;
 
   afterEach(() => {
-    if (originalHost === undefined) {
-      delete process.env.BETTERSTACK_INGESTING_HOST;
-    } else {
-      process.env.BETTERSTACK_INGESTING_HOST = originalHost;
-    }
     db.User.findByPk = origFindByPk;
     sessionService.setClient(null);
   });
@@ -42,17 +36,6 @@ describe('Structured Logger & Session ID Correlation (Better Stack)', () => {
 
     assert.ok(sessionId1.startsWith('sess_'));
     assert.notStrictEqual(sessionId1, sessionId2);
-  });
-
-  it('normalizes BETTERSTACK_INGESTING_HOST into an HTTPS ingestion URL', () => {
-    delete process.env.BETTERSTACK_INGESTING_HOST;
-    assert.strictEqual(logger.getBetterStackEndpoint(), 'https://in.logs.betterstack.com');
-
-    process.env.BETTERSTACK_INGESTING_HOST = 'https://s12345.eu-nbg-2.betterstackdata.com/';
-    assert.strictEqual(
-      logger.getBetterStackEndpoint(),
-      'https://s12345.eu-nbg-2.betterstackdata.com'
-    );
   });
 
   it('refreshes Redis session TTL on verifySessionToken (sliding inactivity window)', async () => {

@@ -105,7 +105,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-e2e-recording
-          path: recordings/e2e-flow.webm
+          name: playwright-e2e-recordings
+          path: recordings/*.webm
           retention-days: 7
           if-no-files-found: ignore

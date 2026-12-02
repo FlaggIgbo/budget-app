@@ -1,12 +1,4 @@
-import fs = require('fs');
-import path = require('path');
-
-// Load local .env file via native Node.js process.loadEnvFile() when present
-const envFilePath = path.join(__dirname, '.env');
-if (typeof process.loadEnvFile === 'function' && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
+import './config/loadEnv';
 import express = require('express');
 import envConfigModule = require('./config/env.config');
 const { getEnvConfig } = envConfigModule;
@@ -48,7 +40,7 @@ app.use((req, _res, next) => {
   next();
 });
 
-// Structured request logging + session_id / request_id correlation (Better Stack)
+// Structured request logging + session_id / request_id correlation
 app.use(requestLogger);
 
 // Parse JSON and URL-encoded request bodies (capture rawBody for Plaid webhook SHA-256 verification)

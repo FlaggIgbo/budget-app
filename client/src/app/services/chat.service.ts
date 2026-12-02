@@ -20,6 +20,7 @@ export interface ChatContextSummary {
 export interface ChatAskResponse {
   todo?: boolean;
   geminiConfigured?: boolean;
+  model?: string;
   question?: string;
   reply?: string;
   contextSummary?: ChatContextSummary;
