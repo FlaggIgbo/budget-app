@@ -109,8 +109,9 @@ import {
                 >
                   @if (loading()) {
                     <mat-spinner diameter="20"></mat-spinner>
+                  } @else {
+                    Continue
                   }
-                  {{ loading() ? 'Continuing…' : 'Continue' }}
                 </button>
               </form>
             } @else if (step() === 'passkey') {
