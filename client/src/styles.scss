@@ -108,6 +108,7 @@ html {
   --text-secondary: #475569;
   --text-muted: #64748b;
   --text-subtle: #94a3b8;
+  --input-placeholder-color: rgba(15, 23, 42, 0.35);
 
   --primary-accent: #2563eb;
   --primary-hover: #1d4ed8;
@@ -203,6 +204,7 @@ html {
     --text-secondary: #cbd5e1;
     --text-muted: #94a3b8;
     --text-subtle: #64748b;
+    --input-placeholder-color: rgba(248, 250, 252, 0.32);
 
     --primary-accent: #3b82f6;
     --primary-hover: #60a5fa;
@@ -339,4 +341,11 @@ textarea {
 .mat-mdc-progress-bar {
   border-radius: 9999px !important;
   overflow: hidden !important;
+}
+
+.mat-mdc-input-element::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--input-placeholder-color) !important;
+  opacity: 1 !important;
 }
