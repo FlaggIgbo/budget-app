@@ -1,7 +1,7 @@
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 import logger = require('../services/infrastructure/logger.service');
 
-// Catch any errors, report to PostHog & structured logger with session_id, and send error response
+// Express treats 4-arg middleware as a global error handler
 const errorHandler = (err, req, res, _next) => {
   const ctx = logger.getLogContext();
   const sessionId = req?.session?.sessionId || ctx.session_id || null;

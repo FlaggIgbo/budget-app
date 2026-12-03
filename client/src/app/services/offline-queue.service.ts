@@ -209,24 +209,30 @@ export class OfflineQueueService {
     };
   }
 
+  // Run one IndexedDB request against the mutation queue store and close the DB
+  private async runMutationRequest<T>(
+    mode: IDBTransactionMode,
+    makeRequest: (store: IDBObjectStore) => IDBRequest<T>
+  ): Promise<T> {
+    const db = await this.openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(MUTATION_STORE, mode);
+      const req = makeRequest(tx.objectStore(MUTATION_STORE));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => db.close();
+    });
+  }
+
   async listQueued(): Promise<QueuedMutation[]> {
     if (!this.hasIndexedDb()) {
       return [...this.memoryFallback];
     }
 
-    const db = await this.openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, 'readonly');
-      const store = tx.objectStore(MUTATION_STORE);
-      const req = store.getAll();
-      req.onsuccess = () => {
-        const items = Array.isArray(req.result) ? (req.result as QueuedMutation[]) : [];
-        items.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
-        resolve(items);
-      };
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
-    });
+    const result = await this.runMutationRequest('readonly', (store) => store.getAll());
+    const items = Array.isArray(result) ? (result as QueuedMutation[]) : [];
+    items.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+    return items;
   }
 
   async refreshCount(): Promise<number> {
@@ -246,15 +252,7 @@ export class OfflineQueueService {
       return;
     }
 
-    const db = await this.openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, 'readwrite');
-      const store = tx.objectStore(MUTATION_STORE);
-      const req = store.clear();
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
-    });
+    await this.runMutationRequest('readwrite', (store) => store.clear());
     this.pendingCountSignal.set(0);
   }
 
@@ -317,6 +315,7 @@ export class OfflineQueueService {
 
     const controller = navigator.serviceWorker.controller;
     return new Promise((resolve) => {
+      // One-time MessageChannel lets the service worker reply directly to this call
       const channel = new MessageChannel();
       const timeoutId = setTimeout(() => resolve(null), 5000);
 
@@ -429,15 +428,8 @@ export class OfflineQueueService {
       return id;
     }
 
-    const db = await this.openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, 'readwrite');
-      const store = tx.objectStore(MUTATION_STORE);
-      const req = store.add(record);
-      req.onsuccess = () => resolve(Number(req.result));
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
-    });
+    const key = await this.runMutationRequest('readwrite', (store) => store.add(record));
+    return Number(key);
   }
 
   private async updateRecord(record: QueuedMutation): Promise<void> {
@@ -448,15 +440,7 @@ export class OfflineQueueService {
       return;
     }
 
-    const db = await this.openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, 'readwrite');
-      const store = tx.objectStore(MUTATION_STORE);
-      const req = store.put(record);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
-    });
+    await this.runMutationRequest('readwrite', (store) => store.put(record));
   }
 
   private async deleteRecord(id: number): Promise<void> {
@@ -465,14 +449,6 @@ export class OfflineQueueService {
       return;
     }
 
-    const db = await this.openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, 'readwrite');
-      const store = tx.objectStore(MUTATION_STORE);
-      const req = store.delete(id);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-      tx.oncomplete = () => db.close();
-    });
+    await this.runMutationRequest('readwrite', (store) => store.delete(id));
   }
 }

@@ -36,7 +36,7 @@ async function flushOutboxBatch(limit = DEFAULT_BATCH_SIZE) {
         order: [['createdAt', 'ASC']],
         limit,
         lock: t.LOCK.UPDATE,
-        skipLocked: true,
+        skipLocked: true, // Skip rows locked by another worker so replicas don't double-send
         transaction: t,
       });
 
@@ -99,7 +99,7 @@ function startOutboxRelay(intervalMs = DEFAULT_POLL_INTERVAL_MS) {
   pollTimer = setInterval(() => {
     void flushOutboxBatch();
   }, intervalMs);
-  pollTimer.unref();
+  pollTimer.unref(); // Allow Node to exit even if this timer is still active
   void flushOutboxBatch();
 }
 

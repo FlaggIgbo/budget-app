@@ -40,9 +40,12 @@ function normalizeRoute(req: any): string {
     return `${req.baseUrl || ''}${req.route.path}`;
   }
   const rawPath = String(req?.path || req?.originalUrl || '/').split('?')[0];
-  return rawPath
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
-    .replace(/\/\d+(?=\/|$)/g, '/:id');
+  return (
+    rawPath
+      // Replace UUIDs and numeric IDs with :id so metrics stay grouped per route
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id')
+  );
 }
 
 function recordHttpRequest(method: string, route: string, statusCode: number, durationMs: number) {

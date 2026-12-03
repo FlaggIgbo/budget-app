@@ -2,6 +2,15 @@ import crypto = require('crypto');
 import logger = require('../services/infrastructure/logger.service');
 import metricsService = require('../services/infrastructure/metrics.service');
 
+function readTrimmedHeader(req: any, name: string): string | null {
+  const value = req.headers[name];
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
 // Attach request_id & AsyncLocalStorage log context to every HTTP request,
 // record Prometheus HTTP metrics, and emit structured completion logs.
 const requestLogger = (req, res, next) => {
@@ -10,15 +19,8 @@ const requestLogger = (req, res, next) => {
     return next();
   }
 
-  const incomingRequestId =
-    typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim()
-      ? req.headers['x-request-id'].trim()
-      : null;
-  const requestId = incomingRequestId || `req_${crypto.randomUUID()}`;
-  const incomingSessionId =
-    typeof req.headers['x-session-id'] === 'string' && req.headers['x-session-id'].trim()
-      ? req.headers['x-session-id'].trim()
-      : null;
+  const requestId = readTrimmedHeader(req, 'x-request-id') || `req_${crypto.randomUUID()}`;
+  const incomingSessionId = readTrimmedHeader(req, 'x-session-id');
 
   req.requestId = requestId;
   res.setHeader('X-Request-Id', requestId);
@@ -26,6 +28,7 @@ const requestLogger = (req, res, next) => {
   const startedAt = Date.now();
   metricsService.httpRequestsInFlight.inc();
 
+  // Keep request/session IDs available to any logger call during this request
   logger.runWithLogContext(
     {
       request_id: requestId,
@@ -35,6 +38,7 @@ const requestLogger = (req, res, next) => {
       path: req.path,
     },
     () => {
+      // Runs after the HTTP response finishes so we can log status and timing
       res.on('finish', () => {
         metricsService.httpRequestsInFlight.dec();
         const ctx = logger.getLogContext();

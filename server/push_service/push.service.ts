@@ -55,9 +55,15 @@ function fromBase64Url(str) {
 function generateVapidKeys() {
   const ecdh = crypto.createECDH('prime256v1');
   ecdh.generateKeys();
+  const rawPrivateKey = ecdh.getPrivateKey();
+  // Left-pad to 32 bytes in case the random scalar has a leading zero byte
+  const privateKey =
+    rawPrivateKey.length < 32
+      ? Buffer.concat([Buffer.alloc(32 - rawPrivateKey.length), rawPrivateKey])
+      : rawPrivateKey;
   return {
     publicKey: toBase64Url(ecdh.getPublicKey()),
-    privateKey: toBase64Url(ecdh.getPrivateKey()),
+    privateKey: toBase64Url(privateKey),
   };
 }
 
@@ -174,6 +180,7 @@ function ipv4ToUint32(ip) {
     if (octet < 0 || octet > 255) {
       return null;
     }
+    // Shift 8 bits left and append next byte; >>> 0 keeps it an unsigned 32-bit int
     value = ((value << 8) | octet) >>> 0;
   }
   return value;
@@ -203,6 +210,7 @@ function isPrivateOrReservedIpv4(ip) {
   ];
 
   for (const [network, mask] of ranges) {
+    // Zero out host bits with the mask to test if IP is inside this range
     if ((num & mask) >>> 0 === network) {
       return true;
     }
@@ -224,6 +232,7 @@ function parseIpv6Groups(rawIp) {
     if (v4 === null) {
       return null;
     }
+    // Split 32-bit IPv4 into two 16-bit hex groups for IPv6 notation
     const high = ((v4 >>> 16) & 0xffff).toString(16);
     const low = (v4 & 0xffff).toString(16);
     ip = `${ip.slice(0, lastColon + 1)}${high}:${low}`;
@@ -509,6 +518,7 @@ function encryptPayload(payloadInput, p256dhBase64Url, authBase64Url) {
   const userPublicKey = fromBase64Url(p256dhBase64Url);
   const userAuth = fromBase64Url(authBase64Url);
 
+  // Combine server ephemeral key + browser public key (ECDH) to get a shared secret
   const serverEcdh = crypto.createECDH('prime256v1');
   serverEcdh.generateKeys();
   const serverPublicKey = serverEcdh.getPublicKey();

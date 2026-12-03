@@ -14,6 +14,7 @@ const DEV_SEED_TOKEN_PREFIX = 'dev-seed-';
 const CHECKING_SUBTYPE: Plaid.AccountSubtype = 'checking';
 const SYNC_LOCK_PREFIX = 'sync:lock:';
 const SYNC_LOCK_TTL_SECONDS = 60;
+// Lua script: delete the lock only if its stored token still matches ours (safe unlock)
 const RELEASE_LOCK_LUA =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
@@ -82,6 +83,7 @@ async function acquireEnrollmentLock(enrollmentId: string): Promise<string | nul
   const lockToken = crypto.randomUUID();
   try {
     const client = await getLockClient();
+    // NX = set only if not already locked; EX = auto-expire after TTL
     const result = await client.set(lockKey, lockToken, { NX: true, EX: SYNC_LOCK_TTL_SECONDS });
     return result === 'OK' || result === true ? lockToken : null;
   } catch (err) {

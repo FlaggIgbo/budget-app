@@ -202,6 +202,7 @@ async function handlePushEvent(envelope, ch) {
     const maxRetries = Number.isInteger(job.maxRetries) ? job.maxRetries : PUSH_MAX_RETRIES;
 
     if (nextAttempt <= maxRetries) {
+      // Exponential backoff: 1s, 2s, 4s... capped at 60s
       const backoffMs = Math.min(60000, 1000 * 2 ** (nextAttempt - 1));
       const retryEnvelope = {
         id: job.id,
