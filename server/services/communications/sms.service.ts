@@ -96,12 +96,10 @@ function getWebOtpDomain() {
   }
 }
 
-// Send an OTP via Twilio Verify v2 (managed sender pool for SMS or Email)
-async function sendVerification(to: string, channel: 'sms' | 'email') {
+// Send an OTP via Twilio Verify v2 (managed sender pool for SMS)
+async function sendVerification(to: string, channel: 'sms') {
   if (!to) {
-    throw new Error(
-      `Recipient ${channel === 'email' ? 'email address' : 'phone number'} is required`
-    );
+    throw new Error('Recipient phone number is required');
   }
 
   const serviceSid = getVerifyServiceSid();
@@ -128,12 +126,7 @@ async function sendVerificationSms(toPhone: string) {
   return await sendVerification(toPhone, 'sms');
 }
 
-// Send an Email OTP via Twilio Verify v2
-async function sendVerificationEmail(toEmail: string) {
-  return await sendVerification(toEmail, 'email');
-}
-
-// Check a 6-digit OTP (SMS or Email) via Twilio Verify v2
+// Check a 6-digit SMS OTP via Twilio Verify v2
 async function checkVerification(
   to: string,
   code: string
@@ -179,14 +172,6 @@ async function checkVerificationSms(
   return await checkVerification(toPhone, code);
 }
 
-// Check a 6-digit Email OTP via Twilio Verify v2
-async function checkVerificationEmail(
-  toEmail: string,
-  code: string
-): Promise<{ ok?: boolean; error?: string; status?: number }> {
-  return await checkVerification(toEmail, code);
-}
-
 // Legacy/test helper for customSmsSender overrides in unit tests
 async function sendOtpSms(toPhone, code) {
   const configuredFromPhone = process.env.TWILIO_PHONE_NUMBER?.trim();
@@ -208,8 +193,6 @@ export = {
   setSmsSender,
   hasCustomSmsSender,
   sendVerificationSms,
-  sendVerificationEmail,
   checkVerificationSms,
-  checkVerificationEmail,
   sendOtpSms,
 };

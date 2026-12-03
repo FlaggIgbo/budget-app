@@ -6,7 +6,6 @@ import envConfigModule = require('../../config/env.config');
 const { getAppEnvironment } = envConfigModule;
 import emailService = require('../communications/email.service');
 import smsService = require('../communications/sms.service');
-import logger = require('../infrastructure/logger.service');
 import sessionService = require('./session.service');
 import passkeyService = require('./passkey.service');
 
@@ -355,38 +354,16 @@ async function verifyPhoneOtpCode(phone: string, code: string, scope = ''): Prom
   return await verifyAndConsumeOtp(phone, code, scope);
 }
 
-// Send email OTP via Twilio Verify in production, falling back to SMTP + Redis on failure
+// Send email OTP via Resend / SMTP and store the 6-digit code in Redis
 async function sendEmailOtp(email: string, scope = '') {
-  if (!emailService.hasCustomTransporter()) {
-    try {
-      await smsService.sendVerificationEmail(email);
-      await deleteOtp(email, scope);
-      return;
-    } catch (err: any) {
-      logger.warn('twilio_verify_email_failed_falling_back_to_smtp', {
-        error: err?.message || String(err),
-        scope: scope || 'default',
-      });
-    }
-  }
-
   const code = generateCode();
   await saveOtp(email, code, DEFAULT_TTL_SECONDS, scope);
   await emailService.sendOtpEmail(email, code);
 }
 
-// Verify email OTP against Redis fallback/sandbox first, otherwise Twilio Verify
+// Verify email OTP against Redis (or sandbox code in non-production)
 async function verifyEmailOtpCode(email: string, code: string, scope = ''): Promise<ServiceResult> {
-  if (isSandboxMode() || emailService.hasCustomTransporter()) {
-    return await verifyAndConsumeOtp(email, code, scope);
-  }
-
-  const fallbackOtp = await getOtp(email, scope);
-  if (fallbackOtp !== null) {
-    return await verifyAndConsumeOtp(email, code, scope);
-  }
-
-  return await smsService.checkVerificationEmail(email, code);
+  return await verifyAndConsumeOtp(email, code, scope);
 }
 
 // Request login/signup OTP via Phone SMS (Twilio Verify)
