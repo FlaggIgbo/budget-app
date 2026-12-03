@@ -349,3 +349,16 @@ textarea::placeholder {
   color: var(--input-placeholder-color) !important;
   opacity: 1 !important;
 }
+
+/* Hide Material input placeholder while mat-label rests inside the box; show when floating/focused */
+.mat-mdc-form-field .mat-mdc-input-element::placeholder {
+  opacity: 0 !important;
+  transition: opacity 0.15s ease;
+}
+
+.mat-mdc-form-field.mat-focused .mat-mdc-input-element::placeholder,
+.mat-mdc-form-field .mdc-text-field--label-floating .mat-mdc-input-element::placeholder,
+.mat-mdc-form-field .mat-mdc-input-element:not(:placeholder-shown)::placeholder {
+  color: var(--input-placeholder-color) !important;
+  opacity: 1 !important;
+}
