@@ -182,45 +182,11 @@ describe('SMS Service (Twilio Verify v2 REST API)', () => {
     assert.ok(sent[0].body.includes('112233'));
   });
 
-  it('starts and checks an Email verification via Twilio Verify /Verifications (Channel=email)', async () => {
-    process.env.TWILIO_ACCOUNT_SID = 'AC_TEST_SID';
-    process.env.TWILIO_AUTH_TOKEN = 'test_auth_token';
-    process.env.TWILIO_VERIFY_SERVICE_SID = 'VA_TEST_SERVICE';
-
-    let capturedBody = '';
-    global.fetch = (async (_url: string, init: any) => {
-      capturedBody = init.body.toString();
-      return new Response(
-        JSON.stringify({ sid: 'VE_EMAIL_1', status: 'pending', channel: 'email' }),
-        { status: 201, headers: { 'Content-Type': 'application/json' } }
-      );
-    }) as typeof fetch;
-
-    const startRes = await smsService.sendVerificationEmail('user@example.com');
-    const startParams = new URLSearchParams(capturedBody);
-    assert.strictEqual(startParams.get('To'), 'user@example.com');
-    assert.strictEqual(startParams.get('Channel'), 'email');
-    assert.strictEqual(startRes.sid, 'VE_EMAIL_1');
-
-    global.fetch = (async () =>
-      new Response(JSON.stringify({ status: 'approved', valid: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
-
-    const checkRes = await smsService.checkVerificationEmail('user@example.com', '654321');
-    assert.deepStrictEqual(checkRes, { ok: true });
-  });
-
-  it('falls back to SMTP + Redis when Twilio Verify email fails in production', async () => {
+  it('sends signup email OTP via Resend REST API and verifies it via Redis', async () => {
     process.env.NODE_ENV = 'production';
     process.env.ENV = 'production';
-    process.env.TWILIO_ACCOUNT_SID = 'AC_TEST_SID';
-    process.env.TWILIO_AUTH_TOKEN = 'test_auth_token';
-    process.env.TWILIO_VERIFY_SERVICE_SID = 'VA_TEST_SERVICE';
-    process.env.SMTP_HOST = 'smtp.example.com';
-    process.env.SMTP_USER = 'mailer@example.com';
-    process.env.SMTP_PASS = 'app-pass';
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.EMAIL_FROM = 'Budget App <onboarding@resend.dev>';
 
     const store = new Map<string, string>();
     otpService.setClient({
@@ -243,55 +209,48 @@ describe('SMS Service (Twilio Verify v2 REST API)', () => {
       },
     });
 
-    // Twilio Verify email returns 500
-    global.fetch = (async () =>
-      new Response(JSON.stringify({ message: 'Email channel unavailable' }), {
-        status: 500,
+    let capturedUrl = '';
+    let capturedAuth = '';
+    let capturedBody: any = null;
+    global.fetch = (async (url: string, init: any) => {
+      capturedUrl = url;
+      capturedAuth = init?.headers?.Authorization;
+      capturedBody = JSON.parse(init?.body || '{}');
+      return new Response(JSON.stringify({ id: 'email_123' }), {
+        status: 200,
         headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
-
-    const sentMail: any[] = [];
-    const origCreateTransporter = emailService.createTransporter;
-    // Temporarily stub nodemailer transporter via createTransporter? No, use SMTP fallback via mock?
-    // Since emailService.hasCustomTransporter() skips Twilio Verify, test sendVerificationEmail failure
-    // by intercepting nodemailer.createTransport:
-    const nodemailer = require('nodemailer');
-    const origCreateTransport = nodemailer.createTransport;
-    nodemailer.createTransport = () => ({
-      sendMail: async (mail: any) => {
-        sentMail.push(mail);
-        return { messageId: 'smtp-fallback-1' };
-      },
-    });
+      });
+    }) as typeof fetch;
 
     const db = require('../models');
     const origFindOne = db.User.findOne;
     db.User.findOne = async () => null;
 
     try {
-      const signupToken = 'tok_fallback_test';
+      const signupToken = 'tok_resend_test';
       store.set(otpService.getSignupKey(signupToken), JSON.stringify({ phone: '+15551234567' }));
 
-      const reqRes = await otpService.requestSignupEmailOtp(signupToken, 'fallback@example.com');
+      const reqRes = await otpService.requestSignupEmailOtp(signupToken, 'user@example.com');
       assert.strictEqual(reqRes.ok, true);
-      assert.strictEqual(sentMail.length, 1);
-      assert.strictEqual(sentMail[0].to, 'fallback@example.com');
+      assert.strictEqual(capturedUrl, 'https://api.resend.com/emails');
+      assert.strictEqual(capturedAuth, 'Bearer re_test_key');
+      assert.deepStrictEqual(capturedBody.to, ['user@example.com']);
+      assert.strictEqual(capturedBody.from, 'Budget App <onboarding@resend.dev>');
 
-      const fallbackCode = await otpService.getOtp('fallback@example.com', 'signup');
-      assert.ok(fallbackCode && fallbackCode.length === 6);
+      const storedCode = await otpService.getOtp('user@example.com', 'signup');
+      assert.ok(storedCode && storedCode.length === 6);
+      assert.ok(capturedBody.text.includes(storedCode));
 
       const verifyRes = await otpService.verifySignupEmailOtp({
         signupToken,
         firstName: 'Ada',
         lastName: 'Lovelace',
-        email: 'fallback@example.com',
-        code: fallbackCode,
+        email: 'user@example.com',
+        code: storedCode,
       });
       assert.strictEqual(verifyRes.ok, true);
     } finally {
-      nodemailer.createTransport = origCreateTransport;
       db.User.findOne = origFindOne;
-      void origCreateTransporter;
     }
   });
 });
