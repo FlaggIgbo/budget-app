@@ -1,6 +1,6 @@
 // Budget App Service Worker — installable PWA app-shell caching, IndexedDB offline mutation queue
 // with Background Sync API replay, and native W3C Web Push API notification handling.
-const CACHE_NAME = 'budget-app-shell-v3';
+const CACHE_NAME = 'budget-app-shell-v4';
 const OFFLINE_DB_NAME = 'budget-app-offline-db';
 const OFFLINE_DB_VERSION = 2;
 const MUTATION_STORE = 'mutation_queue';
@@ -417,6 +417,10 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  // Chrome sends only-if-cached on some cross-origin/history navigations; let browser handle it
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') {
+    return;
+  }
   const url = new URL(request.url);
 
   // Only handle same-origin requests
@@ -512,7 +516,11 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(async () => {
+          return (
+            (await caches.match('/index.html')) || (await caches.match('/')) || Response.error()
+          );
+        })
     );
     return;
   }
@@ -528,7 +536,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
 
       return cached || networkFetch;
     })
