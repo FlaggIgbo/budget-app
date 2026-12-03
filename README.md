@@ -18,6 +18,7 @@ A personal budgeting web application for tracking net worth, cash flow, spending
 - **Cache & Sessions**: Redis, hosted on **Upstash**
 - **Background Jobs**: RabbitMQ, hosted on **CloudAMQP**
 - **Object Storage**: MinIO (local dev) / Cloudflare R2 (production)
+- **Email OTP**: **Resend** ([resend.com](https://resend.com)) via verified custom domain `budget.sarl`
 - **Analytics, Observability & SRE**: **PostHog** (analytics/observability), structured logging with `session_id` correlation, optional local Grafana + Prometheus + Loki + Alloy stack (`npm run sre:up`)
 - **Integrations**: Plaid (banking), Gemini (`gemini-2.5-flash` AI chat), Web Push (checking deposit & sync alerts)
 
