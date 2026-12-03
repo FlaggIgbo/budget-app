@@ -48,6 +48,7 @@ let channel: any = null;
 let connectingPromise: Promise<any> | null = null;
 let customChannelFactory: (() => Promise<any>) | null = null;
 
+// Match AMQP topic patterns: '*' matches one dot-segment, '#' matches zero or more
 function matchesTopicPattern(pattern: string, routingKey: string): boolean {
   const patternParts = pattern.split('.');
   const keyParts = routingKey.split('.');
@@ -154,6 +155,7 @@ async function getChannel(): Promise<any> {
     return channel;
   }
 
+  // Reuse an in-flight connection attempt so parallel callers don't open duplicate sockets
   if (connectingPromise) {
     return await connectingPromise;
   }
@@ -286,6 +288,7 @@ async function subscribeToEvents(
         action: 'parseMessage',
         queueName,
       });
+      // Reject without requeue (false, false) so malformed JSON doesn't loop forever
       ch.nack(msg, false, false);
       return;
     }
@@ -304,6 +307,7 @@ async function subscribeToEvents(
         eventId: envelope?.id,
       });
       if (!options.manualAck) {
+        // Reject without requeue (false, false) so malformed JSON doesn't loop forever
         ch.nack(msg, false, false);
       }
     }

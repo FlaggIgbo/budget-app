@@ -18,6 +18,7 @@ const SUPPORTED_ALGORITHMS = [-7, -257]; // ES256 (P-256) and RS256 (RSA)
 let redisClient = null;
 const memoryFallbackStore = new Map();
 
+// URL-safe base64: swap +/ for -_ and drop trailing = padding
 function toBase64Url(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
@@ -36,6 +37,7 @@ function sha256(data) {
   return crypto.createHash('sha256').update(data).digest();
 }
 
+// Compare strings in constant time to prevent timing attacks
 function timingSafeStringEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') {
     return false;
@@ -203,6 +205,7 @@ function decodeCborItem(buf, offset = 0) {
   }
 
   const initialByte = buf[offset];
+  // Top 3 bits = CBOR type (0-7); bottom 5 bits = length or extra info
   const majorType = initialByte >> 5;
   const additionalInfo = initialByte & 0x1f;
   let pos = offset + 1;
@@ -247,6 +250,7 @@ function decodeCborItem(buf, offset = 0) {
   if (majorType === 4) {
     const arr = [];
     if (additionalInfo === 31) {
+      // 31 means indefinite length: read items until the 0xff stop byte
       while (pos < buf.length && buf[pos] !== 0xff) {
         const item = decodeCborItem(buf, pos);
         arr.push(item.value);
@@ -271,6 +275,7 @@ function decodeCborItem(buf, offset = 0) {
   if (majorType === 5) {
     const map = new Map();
     if (additionalInfo === 31) {
+      // 31 means indefinite length: read items until the 0xff stop byte
       while (pos < buf.length && buf[pos] !== 0xff) {
         const keyItem = decodeCborItem(buf, pos);
         const valItem = decodeCborItem(buf, keyItem.nextOffset);
@@ -325,6 +330,7 @@ function coseKeyToSpki(coseKey) {
     throw new Error('COSE public key must be a CBOR map');
   }
 
+  // COSE keys use integer labels: 1 = key type, 3 = algorithm
   const kty = coseKey.get(1);
   const alg = coseKey.get(3);
 
@@ -459,13 +465,28 @@ function verifyClientData({
   return { clientDataBuf, clientData };
 }
 
+// Check that the authenticator signed for our domain (rpIdHash) and a user was present
+function verifyAuthDataRpAndPresence(
+  authData,
+  expectedRpIdHash,
+  actionLabel
+): ServiceResult | null {
+  if (!crypto.timingSafeEqual(authData.rpIdHash, expectedRpIdHash)) {
+    return { error: 'Passkey RP ID mismatch', status: 401 };
+  }
+  if (!authData.flags.up) {
+    return { error: `User presence flag not set during ${actionLabel}`, status: 400 };
+  }
+  return null;
+}
+
 // Verify a navigator.credentials.create() registration response
 function verifyRegistrationPayload({
   credential,
   expectedChallenge,
   allowedOrigins,
   expectedRpId,
-}) {
+}): ServiceResult {
   if (!credential || typeof credential !== 'object' || !credential.response) {
     return { error: 'Passkey credential payload is required', status: 400 };
   }
@@ -503,12 +524,9 @@ function verifyRegistrationPayload({
 
       authData = parseAuthenticatorData(authDataBuf);
 
-      if (!crypto.timingSafeEqual(authData.rpIdHash, expectedRpIdHash)) {
-        return { error: 'Passkey RP ID mismatch', status: 401 };
-      }
-
-      if (!authData.flags.up) {
-        return { error: 'User presence flag not set during passkey creation', status: 400 };
+      const rpCheck = verifyAuthDataRpAndPresence(authData, expectedRpIdHash, 'passkey creation');
+      if (rpCheck) {
+        return rpCheck;
       }
 
       if (!authData.flags.at || !authData.credentialId || !authData.cosePublicKey) {
@@ -529,12 +547,9 @@ function verifyRegistrationPayload({
       const authDataBuf = fromBase64Url(credential.response.authenticatorData);
       authData = parseAuthenticatorData(authDataBuf);
 
-      if (!crypto.timingSafeEqual(authData.rpIdHash, expectedRpIdHash)) {
-        return { error: 'Passkey RP ID mismatch', status: 401 };
-      }
-
-      if (!authData.flags.up) {
-        return { error: 'User presence flag not set during passkey creation', status: 400 };
+      const rpCheck = verifyAuthDataRpAndPresence(authData, expectedRpIdHash, 'passkey creation');
+      if (rpCheck) {
+        return rpCheck;
       }
 
       const spkiBuf = fromBase64Url(credential.response.publicKey);

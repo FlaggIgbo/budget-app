@@ -65,30 +65,30 @@ function openOfflineDb() {
   });
 }
 
-async function getPushState(key) {
+// Run one IndexedDB request inside a transaction and close the DB when done
+async function runStoreRequest(storeName, mode, makeRequest) {
   const db = await openOfflineDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(PUSH_STATE_STORE, 'readonly');
-    const store = tx.objectStore(PUSH_STATE_STORE);
-    const req = store.get(key);
-    req.onsuccess = () => resolve(req.result ? req.result.value : null);
+    const tx = db.transaction(storeName, mode);
+    const req = makeRequest(tx.objectStore(storeName));
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
     tx.oncomplete = () => db.close();
   });
+}
+
+async function getPushState(key) {
+  const row = await runStoreRequest(PUSH_STATE_STORE, 'readonly', (store) => store.get(key));
+  return row ? row.value : null;
 }
 
 async function setPushState(key, value) {
-  const db = await openOfflineDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(PUSH_STATE_STORE, 'readwrite');
-    const store = tx.objectStore(PUSH_STATE_STORE);
-    const req = store.put({ key, value, updatedAt: Date.now() });
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  });
+  await runStoreRequest(PUSH_STATE_STORE, 'readwrite', (store) =>
+    store.put({ key, value, updatedAt: Date.now() })
+  );
 }
 
+// Convert VAPID public key from base64url text into raw bytes for PushManager
 function urlBase64ToUint8Array(base64Url) {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
   const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -101,55 +101,22 @@ function urlBase64ToUint8Array(base64Url) {
 }
 
 async function enqueueMutation(record) {
-  const db = await openOfflineDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(MUTATION_STORE, 'readwrite');
-    const store = tx.objectStore(MUTATION_STORE);
-    const req = store.add(record);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  });
+  return runStoreRequest(MUTATION_STORE, 'readwrite', (store) => store.add(record));
 }
 
 async function getAllMutations() {
-  const db = await openOfflineDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(MUTATION_STORE, 'readonly');
-    const store = tx.objectStore(MUTATION_STORE);
-    const req = store.getAll();
-    req.onsuccess = () => {
-      const items = Array.isArray(req.result) ? req.result : [];
-      items.sort((a, b) => (a.id || 0) - (b.id || 0));
-      resolve(items);
-    };
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  });
+  const result = await runStoreRequest(MUTATION_STORE, 'readonly', (store) => store.getAll());
+  const items = Array.isArray(result) ? result : [];
+  items.sort((a, b) => (a.id || 0) - (b.id || 0));
+  return items;
 }
 
 async function updateMutation(record) {
-  const db = await openOfflineDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(MUTATION_STORE, 'readwrite');
-    const store = tx.objectStore(MUTATION_STORE);
-    const req = store.put(record);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  });
+  return runStoreRequest(MUTATION_STORE, 'readwrite', (store) => store.put(record));
 }
 
 async function deleteMutation(id) {
-  const db = await openOfflineDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(MUTATION_STORE, 'readwrite');
-    const store = tx.objectStore(MUTATION_STORE);
-    const req = store.delete(id);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-  });
+  await runStoreRequest(MUTATION_STORE, 'readwrite', (store) => store.delete(id));
 }
 
 async function notifyClients(message) {
@@ -261,7 +228,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL_URLS))
-      .then(() => self.skipWaiting())
+      .then(() => self.skipWaiting()) // Activate immediately instead of waiting for open tabs to close
   );
 });
 
@@ -272,7 +239,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
       )
-      .then(() => self.clients.claim())
+      .then(() => self.clients.claim()) // Take control of open tabs right away
   );
 });
 

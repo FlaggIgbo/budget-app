@@ -83,7 +83,7 @@ function getIpRateLimitKey(ip) {
   return OTP_IP_RATE_LIMIT_PREFIX + ip;
 }
 
-// Constant-time string comparison to prevent timing side-channels on OTP verification
+// Compare strings in constant time so attackers can't guess digits by response timing
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a, 'utf8');
   const bufB = Buffer.from(b, 'utf8');
@@ -136,7 +136,7 @@ async function getOtp(identifier, scope = null) {
   return await client.get(key);
 }
 
-// Atomically GET and DEL stored OTP code via Redis GETDEL for single-use invalidation
+// Read and delete in one atomic step so parallel requests cannot reuse the same OTP
 async function consumeOtpAtomically(identifier, scope = null): Promise<string | null> {
   const client = await getClient();
   const key = getOtpKey(identifier, scope);
@@ -450,6 +450,28 @@ async function verifyOtp(input, rawCode): Promise<ServiceResult> {
   };
 }
 
+// Ensure neither phone nor email is already taken by an existing user
+async function ensureSignupContactsAvailable(
+  phone: string,
+  email: string | null,
+  signupToken: string
+): Promise<ServiceResult | null> {
+  const existingPhoneUser = await db.User.findOne({ where: { phone } });
+  if (existingPhoneUser) {
+    await deletePendingSignup(signupToken);
+    return { error: 'An account already exists for this phone number', status: 409 };
+  }
+
+  if (email) {
+    const existingEmailUser = await db.User.findOne({ where: { email } });
+    if (existingEmailUser) {
+      return { error: 'Email address is already associated with another account', status: 409 };
+    }
+  }
+
+  return null;
+}
+
 // Request a 6-digit email OTP during new-account signup to confirm ownership of the email address
 async function requestSignupEmailOtp(signupToken, emailInput): Promise<ServiceResult> {
   const pending = await getPendingSignup(signupToken);
@@ -460,20 +482,14 @@ async function requestSignupEmailOtp(signupToken, emailInput): Promise<ServiceRe
     };
   }
 
-  const existingPhoneUser = await db.User.findOne({ where: { phone: pending.phone } });
-  if (existingPhoneUser) {
-    await deletePendingSignup(signupToken);
-    return { error: 'An account already exists for this phone number', status: 409 };
-  }
-
   const parsed = parseEmailInput(emailInput);
   if (parsed.error) {
     return parsed;
   }
 
-  const existingEmailUser = await db.User.findOne({ where: { email: parsed.email } });
-  if (existingEmailUser) {
-    return { error: 'Email address is already associated with another account', status: 409 };
+  const conflict = await ensureSignupContactsAvailable(pending.phone, parsed.email, signupToken);
+  if (conflict) {
+    return conflict;
   }
 
   if (isSandboxMode()) {
@@ -521,15 +537,13 @@ async function verifySignupEmailOtp({
     return { error: 'OTP required', status: 400 };
   }
 
-  const existingPhoneUser = await db.User.findOne({ where: { phone: pending.phone } });
-  if (existingPhoneUser) {
-    await deletePendingSignup(signupToken);
-    return { error: 'An account already exists for this phone number', status: 409 };
-  }
-
-  const existingEmailUser = await db.User.findOne({ where: { email: parsedEmail.email } });
-  if (existingEmailUser) {
-    return { error: 'Email address is already associated with another account', status: 409 };
+  const conflict = await ensureSignupContactsAvailable(
+    pending.phone,
+    parsedEmail.email,
+    signupToken
+  );
+  if (conflict) {
+    return conflict;
   }
 
   const verification = await verifyEmailOtpCode(parsedEmail.email, code, 'signup');
@@ -619,15 +633,9 @@ async function completeSignup({
     }
   }
 
-  const existingPhoneUser = await db.User.findOne({ where: { phone: pending.phone } });
-  if (existingPhoneUser) {
-    await deletePendingSignup(signupToken);
-    return { error: 'An account already exists for this phone number', status: 409 };
-  }
-
-  const existingEmailUser = await db.User.findOne({ where: { email: verifiedEmail } });
-  if (existingEmailUser) {
-    return { error: 'Email address is already associated with another account', status: 409 };
+  const conflict = await ensureSignupContactsAvailable(pending.phone, verifiedEmail, signupToken);
+  if (conflict) {
+    return conflict;
   }
 
   // Passkey creation is required for signup unless the user explicitly skipped after an error
@@ -693,6 +701,36 @@ function parseContactChangeInput(input): ServiceResult {
   return { error: 'Valid email address or phone number required', status: 400 };
 }
 
+// Check that a new email or phone differs from the user's current value and isn't taken
+async function validateContactChangeTarget(
+  user: any,
+  type: 'email' | 'phone',
+  value: string
+): Promise<ServiceResult | null> {
+  if (type === 'email') {
+    if (user.email === value) {
+      return { error: 'New email address must be different from your current email', status: 400 };
+    }
+    const existing = await db.User.findOne({ where: { email: value } });
+    if (existing && existing.id !== user.id) {
+      return { error: 'Email address is already associated with another account', status: 409 };
+    }
+    return null;
+  }
+
+  if (user.phone === value) {
+    return {
+      error: 'New phone number must be different from your current phone number',
+      status: 400,
+    };
+  }
+  const existing = await db.User.findOne({ where: { phone: value } });
+  if (existing && existing.id !== user.id) {
+    return { error: 'Phone number is already associated with another account', status: 409 };
+  }
+  return null;
+}
+
 // Request OTP to verify a new email address or phone number before updating a logged-in user's profile
 async function requestContactOtp(
   userId,
@@ -713,44 +751,13 @@ async function requestContactOtp(
     return { error: 'User not found', status: 404 };
   }
 
-  if (parsed.type === 'email') {
-    if (user.email === parsed.value) {
-      return { error: 'New email address must be different from your current email', status: 400 };
-    }
-
-    const existingUser = await db.User.findOne({ where: { email: parsed.value } });
-    if (existingUser && existingUser.id !== userId) {
-      return { error: 'Email address is already associated with another account', status: 409 };
-    }
-
-    const rateLimitError = await checkOtpRequestRateLimit(null, options?.ip);
-    if (rateLimitError) {
-      return rateLimitError;
-    }
-
-    if (isSandboxMode()) {
-      return { ok: true, message: 'Verification code sent (sandbox: use 123456)' };
-    }
-
-    await sendEmailOtp(parsed.value, `contact:${userId}`);
-
-    return { ok: true, message: 'Verification code sent' };
+  const validationError = await validateContactChangeTarget(user, parsed.type, parsed.value);
+  if (validationError) {
+    return validationError;
   }
 
-  // Phone number change
-  if (user.phone === parsed.value) {
-    return {
-      error: 'New phone number must be different from your current phone number',
-      status: 400,
-    };
-  }
-
-  const existingUser = await db.User.findOne({ where: { phone: parsed.value } });
-  if (existingUser && existingUser.id !== userId) {
-    return { error: 'Phone number is already associated with another account', status: 409 };
-  }
-
-  const rateLimitError = await checkOtpRequestRateLimit(parsed.value, options?.ip);
+  const phoneForRateLimit = parsed.type === 'phone' ? parsed.value : null;
+  const rateLimitError = await checkOtpRequestRateLimit(phoneForRateLimit, options?.ip);
   if (rateLimitError) {
     return rateLimitError;
   }
@@ -759,7 +766,11 @@ async function requestContactOtp(
     return { ok: true, message: 'Verification code sent (sandbox: use 123456)' };
   }
 
-  await sendPhoneOtp(parsed.value, `contact:${userId}`);
+  if (parsed.type === 'email') {
+    await sendEmailOtp(parsed.value, `contact:${userId}`);
+  } else {
+    await sendPhoneOtp(parsed.value, `contact:${userId}`);
+  }
 
   return { ok: true, message: 'Verification code sent' };
 }
@@ -785,27 +796,9 @@ async function verifyContactOtp(userId, input, rawCode): Promise<ServiceResult> 
     return { error: 'User not found', status: 404 };
   }
 
-  if (parsed.type === 'email') {
-    if (user.email === parsed.value) {
-      return { error: 'New email address must be different from your current email', status: 400 };
-    }
-
-    const existingUser = await db.User.findOne({ where: { email: parsed.value } });
-    if (existingUser && existingUser.id !== userId) {
-      return { error: 'Email address is already associated with another account', status: 409 };
-    }
-  } else {
-    if (user.phone === parsed.value) {
-      return {
-        error: 'New phone number must be different from your current phone number',
-        status: 400,
-      };
-    }
-
-    const existingUser = await db.User.findOne({ where: { phone: parsed.value } });
-    if (existingUser && existingUser.id !== userId) {
-      return { error: 'Phone number is already associated with another account', status: 409 };
-    }
+  const validationError = await validateContactChangeTarget(user, parsed.type, parsed.value);
+  if (validationError) {
+    return validationError;
   }
 
   const scope = `contact:${userId}`;
