@@ -9,7 +9,10 @@ import plaidWebhook = require('../services/banking/plaid.webhook');
 // POST /link-token -> Create a Plaid Link token for the authenticated user
 export const createLinkToken = async (req, res, next) => {
   try {
-    const tokenData = await bankService.createLinkToken(req.user.id);
+    const tokenData = await bankService.createLinkToken(req.user.id, {
+      email: req.user.email,
+      phone: req.user.phone,
+    });
     res.json(tokenData);
   } catch (err) {
     next(err);

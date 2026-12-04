@@ -24,8 +24,11 @@ function getConnectConfig() {
 }
 
 // Create a Plaid Link token for the authenticated user (POST /link-token)
-async function createLinkToken(userId) {
-  return await bankAdapter.createLinkToken(userId);
+async function createLinkToken(
+  userId,
+  userProfile?: { email?: string | null; phone?: string | null }
+) {
+  return await bankAdapter.createLinkToken(userId, userProfile);
 }
 
 // Exchange public_token (if provided), save encrypted access_token in Secrets Vault, and run initial Sync Worker

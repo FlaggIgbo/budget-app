@@ -178,12 +178,28 @@ function normalizeTransaction(txn: PlaidTransactionInput) {
   };
 }
 
+interface LinkTokenUserOptions {
+  email?: string | null;
+  phone?: string | null;
+}
+
 // Create a Link token for Plaid Link initialization in the browser
-async function createLinkToken(userId): Promise<Plaid.LinkTokenCreateResponse> {
+async function createLinkToken(
+  userId,
+  userOptions?: LinkTokenUserOptions
+): Promise<Plaid.LinkTokenCreateResponse> {
   const config = getConnectConfig();
   const webhookUrl = (process.env.PLAID_WEBHOOK_URL || '').trim();
+  const phone = typeof userOptions?.phone === 'string' ? userOptions.phone.trim() : '';
+  const email = typeof userOptions?.email === 'string' ? userOptions.email.trim() : '';
+  const user: Plaid.LinkTokenCreateRequestUser = {
+    client_user_id: String(userId),
+    ...(phone ? { phone_number: phone } : {}),
+    ...(email ? { email_address: email } : {}),
+  };
+
   return await plaidRequest('/link/token/create', {
-    user: { client_user_id: String(userId) },
+    user,
     client_name: process.env.PLAID_CLIENT_NAME || 'Budget App',
     products: config.products,
     country_codes: config.countryCodes,
