@@ -61,9 +61,9 @@ export class PostHogService {
     }
   }
 
-  captureException(error: unknown): void {
+  captureException(error: unknown, additionalProperties?: Record<string, unknown>): void {
     if (this.initialized) {
-      posthog.captureException(error);
+      posthog.captureException(error, additionalProperties);
     }
   }
 }
