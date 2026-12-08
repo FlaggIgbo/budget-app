@@ -17,6 +17,7 @@ import {
 import { OfflineQueueService } from '../../services/offline-queue.service';
 import { PostHogService } from '../../services/posthog.service';
 import { getAccountIcon } from '../../utils/material-icons.util';
+import { extractApiErrorMessage } from '../../utils/http-error.util';
 
 @Component({
   selector: 'app-bank-accounts',
@@ -545,7 +546,7 @@ export class BankAccountsComponent implements OnInit {
         }
       },
       error: (err) => {
-        const message = err?.error?.error || 'Failed to load accounts';
+        const message = extractApiErrorMessage(err, 'Failed to load accounts');
         this.error.set(message);
       },
     });
@@ -608,7 +609,7 @@ export class BankAccountsComponent implements OnInit {
                 this.connecting.set(false);
               },
               error: (err) => {
-                const message = err?.error?.error || 'Failed to save account';
+                const message = extractApiErrorMessage(err, 'Failed to save account');
                 this.error.set(message);
                 this.connecting.set(false);
               },
@@ -620,7 +621,7 @@ export class BankAccountsComponent implements OnInit {
         });
       },
       error: (err) => {
-        const message = err?.error?.error || 'Failed to initialize Plaid Link';
+        const message = extractApiErrorMessage(err, 'Failed to initialize Plaid Link');
         this.error.set(message);
         this.connecting.set(false);
       },
@@ -644,7 +645,7 @@ export class BankAccountsComponent implements OnInit {
         this.disconnecting.set(null);
       },
       error: (err) => {
-        const message = err?.error?.error || 'Failed to disconnect account';
+        const message = extractApiErrorMessage(err, 'Failed to disconnect account');
         this.error.set(message);
         this.disconnecting.set(null);
       },

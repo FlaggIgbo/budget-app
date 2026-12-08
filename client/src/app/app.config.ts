@@ -5,9 +5,10 @@ import {
   ErrorHandler,
 } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { firstValueFrom } from 'rxjs';
+import { httpErrorInterceptor } from './interceptors/http-error.interceptor';
 import { AuthService } from './services/auth.service';
 import { PostHogService } from './services/posthog.service';
 import { SentryService, SentryErrorHandler } from './services/sentry.service';
@@ -27,7 +28,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes),
-    provideHttpClient(),
+    provideHttpClient(withInterceptors([httpErrorInterceptor])),
     provideAnimationsAsync(),
     {
       provide: ErrorHandler,

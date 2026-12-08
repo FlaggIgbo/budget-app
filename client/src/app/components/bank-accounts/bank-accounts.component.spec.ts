@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { BankAccountsComponent } from './bank-accounts.component';
 import { BankService } from '../../services/bank.service';
 
@@ -9,7 +9,29 @@ describe('BankAccountsComponent', () => {
   let component: BankAccountsComponent;
   let fixture: ComponentFixture<BankAccountsComponent>;
 
+  let bankServiceMock: {
+    getConfig: jasmine.Spy;
+    listEnrollments: jasmine.Spy;
+    createLinkToken: jasmine.Spy;
+    openConnect: jasmine.Spy;
+    exchangeToken: jasmine.Spy;
+    logout: jasmine.Spy;
+  };
+
   beforeEach(async () => {
+    bankServiceMock = {
+      getConfig: jasmine
+        .createSpy('getConfig')
+        .and.returnValue(of({ plaidConfigured: true, plaidEnvironment: 'sandbox' })),
+      listEnrollments: jasmine.createSpy('listEnrollments').and.returnValue(of([])),
+      createLinkToken: jasmine
+        .createSpy('createLinkToken')
+        .and.returnValue(of({ link_token: 'link-sandbox-123' })),
+      openConnect: jasmine.createSpy('openConnect'),
+      exchangeToken: jasmine.createSpy('exchangeToken').and.returnValue(of({})),
+      logout: jasmine.createSpy('logout').and.returnValue(of({ ok: true })),
+    };
+
     await TestBed.configureTestingModule({
       imports: [BankAccountsComponent],
       providers: [
@@ -17,11 +39,7 @@ describe('BankAccountsComponent', () => {
         provideRouter([]),
         {
           provide: BankService,
-          useValue: {
-            getConfig: () => of({ plaidConfigured: true, plaidEnvironment: 'sandbox' }),
-            listEnrollments: () => of([]),
-            logout: () => of({ ok: true }),
-          },
+          useValue: bankServiceMock,
         },
       ],
     }).compileComponents();
@@ -51,5 +69,38 @@ describe('BankAccountsComponent', () => {
   it('should render link back to dashboard', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('a[routerLink="/dashboard"]')).toBeTruthy();
+  });
+
+  it('should surface backend error.message when exchangeToken fails with global error handler payload', () => {
+    bankServiceMock.openConnect.and.callFake(
+      (opts: { onSuccess: (token: string, meta?: Record<string, unknown>) => void }) => {
+        opts.onSuccess('public-sandbox-123', {
+          institution: { institution_id: 'ins_1', name: 'Test Bank' },
+        });
+      }
+    );
+    bankServiceMock.exchangeToken.and.returnValue(
+      throwError(() => ({
+        status: 500,
+        error: { success: false, message: 'TOKEN_ENCRYPTION_KEY missing in production' },
+      }))
+    );
+
+    component.connectBank();
+
+    expect(component.error()).toBe('TOKEN_ENCRYPTION_KEY missing in production');
+    expect(component.connecting()).toBeFalse();
+  });
+
+  it('should fall back to generic message when exchangeToken fails without error details', () => {
+    bankServiceMock.openConnect.and.callFake((opts: { onSuccess: (token: string) => void }) => {
+      opts.onSuccess('public-sandbox-123');
+    });
+    bankServiceMock.exchangeToken.and.returnValue(throwError(() => ({ status: 500 })));
+
+    component.connectBank();
+
+    expect(component.error()).toBe('Failed to save account');
+    expect(component.connecting()).toBeFalse();
   });
 });
