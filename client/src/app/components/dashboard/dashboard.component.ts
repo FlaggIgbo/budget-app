@@ -110,7 +110,7 @@ const CATEGORY_PALETTE = [
       }
 
       @if (netWorth(); as nw) {
-        <section class="panels net-worth-panel" aria-label="Net worth">
+        <section class="panels net-worth-panel net-worth-card" aria-label="Net worth">
           <div class="net-worth-summary">
             <div class="net-worth-header">
               <h2>Net worth</h2>
@@ -171,13 +171,11 @@ const CATEGORY_PALETTE = [
                       @for (a of group.accounts; track a.id) {
                         <div class="account-item">
                           <div class="account-leading">
-                            <mat-icon
-                              class="account-icon"
-                              [class.is-liability]="!a.isAsset"
-                              aria-hidden="true"
-                            >
-                              {{ getAccountIcon(a.type, a.subtype) }}
-                            </mat-icon>
+                            <span class="account-icon-wrap" [class.is-liability]="!a.isAsset">
+                              <mat-icon class="account-icon" aria-hidden="true">{{
+                                getAccountIcon(a.type, a.subtype)
+                              }}</mat-icon>
+                            </span>
                             <div class="account-main">
                               <span class="account-name">{{ a.name }}</span>
                               <span class="account-meta">
@@ -567,13 +565,11 @@ const CATEGORY_PALETTE = [
                           <th mat-header-cell *matHeaderCellDef class="col-left">Merchant</th>
                           <td mat-cell *matCellDef="let t" class="col-left">
                             <div class="txn-merchant-cell">
-                              <mat-icon
-                                class="txn-icon"
-                                [class.is-income]="t.amount > 0"
-                                aria-hidden="true"
-                              >
-                                {{ getCategoryIcon(effectiveCategory(t), t.amount) }}
-                              </mat-icon>
+                              <span class="txn-icon-wrap" [class.is-income]="t.amount > 0">
+                                <mat-icon class="txn-icon" aria-hidden="true">{{
+                                  getCategoryIcon(effectiveCategory(t), t.amount)
+                                }}</mat-icon>
+                              </span>
                               <div class="txn-main">
                                 <span class="txn-desc">{{ t.description }}</span>
                                 @if (t.institutionName || t.accountName) {

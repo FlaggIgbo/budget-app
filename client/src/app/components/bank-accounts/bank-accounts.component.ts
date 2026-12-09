@@ -124,7 +124,7 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         } @else {
           <div class="panels enrollment-list">
             @for (e of enrollments(); track e.enrollmentId) {
-              <div class="enrollment-block">
+              <div class="enrollment-block enrollment-card">
                 <div class="enrollment-header">
                   <div class="institution-info">
                     <mat-icon class="inst-icon" aria-hidden="true">account_balance</mat-icon>

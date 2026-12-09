@@ -60,7 +60,7 @@ import { PostHogService } from '../../services/posthog.service';
       </div>
 
       @if (contextSummary(); as ctx) {
-        <section class="panels context-panel" aria-label="Live financial context">
+        <section class="panels context-panel context-card" aria-label="Live financial context">
           <div class="context-cell">
             <span class="metric-label">Net worth</span>
             <span class="metric-val measured">{{ ctx.netWorth | currency }}</span>
@@ -84,7 +84,7 @@ import { PostHogService } from '../../services/posthog.service';
         </section>
       }
 
-      <section class="panels chat-panel" aria-label="Conversation">
+      <section class="panels chat-panel chat-card" aria-label="Conversation">
         <div class="messages-container">
           @for (msg of messages(); track msg.timestamp + msg.role) {
             <div
