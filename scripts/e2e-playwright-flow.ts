@@ -312,6 +312,13 @@ async function runE2EForProfile(
     // TEST SUITE 1: New User Signup (Phone OTP -> Email OTP -> Passkey) & Passkey Login
     // -------------------------------------------------------------
     console.log('\n--- [TEST 1] New User Signup (Email OTP + Passkey) & Passkey Login ---');
+    if (isRemote && VERCEL_BYPASS_SECRET) {
+      // Set Vercel protection bypass cookie so browser-level fetches (e.g. /sw.js) authenticate too
+      await page.goto(
+        `${webUrl}/?x-vercel-protection-bypass=${encodeURIComponent(VERCEL_BYPASS_SECRET)}&x-vercel-set-bypass-cookie=true`,
+        { waitUntil: 'networkidle' }
+      );
+    }
     await page.goto(`${webUrl}/login`, { waitUntil: 'networkidle' });
     await sleep(300);
 
@@ -571,7 +578,15 @@ async function runE2EForProfile(
         });
         Notification.requestPermission = async () => 'granted';
 
-        const reg = await navigator.serviceWorker.ready;
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error('Timed out waiting for navigator.serviceWorker.ready')),
+              15000
+            )
+          ),
+        ]);
         Object.defineProperty(reg, 'pushManager', {
           configurable: true,
           value: {
