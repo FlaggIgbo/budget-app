@@ -42,7 +42,14 @@ export interface TransactionDayGroup {
   items: (StoredTransaction & { pending?: boolean })[];
 }
 
-const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777', '#64748b'];
+const CATEGORY_PALETTE = [
+  'var(--color-cool)',
+  'var(--color-accent)',
+  'var(--color-ok)',
+  'var(--color-ink-2)',
+  'var(--color-muted)',
+  'var(--color-rule-2)',
+];
 
 @Component({
   selector: 'app-dashboard',
@@ -103,107 +110,107 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
       }
 
       @if (netWorth(); as nw) {
-        <mat-card appearance="outlined" class="section-card net-worth-card">
-          <div class="net-worth-header">
-            <h2>Net Worth</h2>
-            @if (nw.accounts.length === 0) {
-              <a mat-flat-button routerLink="/accounts" class="btn-connect-cta">
-                <mat-icon>add_link</mat-icon>
-                Connect bank or credit card
-              </a>
-            }
-          </div>
-          <mat-card-content>
+        <section class="panels net-worth-panel" aria-label="Net worth">
+          <div class="net-worth-summary">
+            <div class="net-worth-header">
+              <h2>Net worth</h2>
+              @if (nw.accounts.length === 0) {
+                <a mat-flat-button routerLink="/accounts" class="btn-connect-cta">
+                  <mat-icon>add_link</mat-icon>
+                  Connect bank or credit card
+                </a>
+              }
+            </div>
             <div class="net-worth-hero">
               <p
-                class="amount tabular-nums"
+                class="amount measured"
                 [class.positive]="nw.netWorth >= 0"
                 [class.negative]="nw.netWorth < 0"
               >
                 {{ nw.netWorth | currency }}
               </p>
-              <div class="breakdown">
-                <div class="breakdown-pill asset-pill">
-                  <mat-icon class="pill-icon">arrow_upward</mat-icon>
-                  <span class="pill-label">Assets:</span>
-                  <strong class="tabular-nums">{{ nw.totalAssets | currency }}</strong>
+              <dl class="breakdown">
+                <div class="breakdown-item">
+                  <dt>Assets</dt>
+                  <dd class="measured positive-val">{{ nw.totalAssets | currency }}</dd>
                 </div>
-                <div class="breakdown-pill liability-pill">
-                  <mat-icon class="pill-icon">arrow_downward</mat-icon>
-                  <span class="pill-label">Liabilities:</span>
-                  <strong class="tabular-nums">{{ nw.totalLiabilities | currency }}</strong>
+                <div class="breakdown-item">
+                  <dt>Liabilities</dt>
+                  <dd class="measured negative-val">{{ nw.totalLiabilities | currency }}</dd>
                 </div>
-              </div>
+              </dl>
             </div>
+          </div>
 
-            @if (institutionGroups().length > 0) {
-              <div class="institutions-container">
-                @for (group of institutionGroups(); track group.institutionName) {
-                  <div class="institution-group">
-                    <button
-                      type="button"
-                      class="institution-header"
-                      (click)="toggleInstitution(group.institutionName)"
-                      [attr.aria-expanded]="!isInstitutionCollapsed(group.institutionName)"
-                    >
-                      <div class="inst-info">
-                        <div class="inst-icon">
-                          <mat-icon>account_balance</mat-icon>
-                        </div>
-                        <span class="institution-title">{{ group.institutionName }}</span>
-                        <span class="inst-count">{{ group.accounts.length }}</span>
-                      </div>
-                      <mat-icon class="collapse-chevron">
-                        {{
-                          isInstitutionCollapsed(group.institutionName)
-                            ? 'expand_more'
-                            : 'expand_less'
-                        }}
-                      </mat-icon>
-                    </button>
+          @if (institutionGroups().length > 0) {
+            <div class="institutions-container">
+              @for (group of institutionGroups(); track group.institutionName) {
+                <div class="institution-group">
+                  <button
+                    type="button"
+                    class="institution-header"
+                    (click)="toggleInstitution(group.institutionName)"
+                    [attr.aria-expanded]="!isInstitutionCollapsed(group.institutionName)"
+                  >
+                    <div class="inst-info">
+                      <mat-icon class="inst-icon" aria-hidden="true">account_balance</mat-icon>
+                      <span class="institution-title">{{ group.institutionName }}</span>
+                      <span class="inst-count measured">{{ group.accounts.length }}</span>
+                    </div>
+                    <mat-icon class="collapse-chevron">
+                      {{
+                        isInstitutionCollapsed(group.institutionName)
+                          ? 'expand_more'
+                          : 'expand_less'
+                      }}
+                    </mat-icon>
+                  </button>
 
-                    @if (!isInstitutionCollapsed(group.institutionName)) {
-                      <div class="account-list">
-                        @for (a of group.accounts; track a.id) {
-                          <div class="account-item">
-                            <div class="account-leading">
-                              <div class="account-icon-wrap" [class.is-liability]="!a.isAsset">
-                                <mat-icon>{{ getAccountIcon(a.type, a.subtype) }}</mat-icon>
-                              </div>
-                              <div class="account-main">
-                                <span class="account-name">{{ a.name }}</span>
-                                <span class="account-meta">
-                                  {{ a.subtype || a.type || 'Account' }}
-                                  @if (a.lastFour) {
-                                    · ···· {{ a.lastFour }}
-                                  }
-                                </span>
-                              </div>
+                  @if (!isInstitutionCollapsed(group.institutionName)) {
+                    <div class="account-list">
+                      @for (a of group.accounts; track a.id) {
+                        <div class="account-item">
+                          <div class="account-leading">
+                            <mat-icon
+                              class="account-icon"
+                              [class.is-liability]="!a.isAsset"
+                              aria-hidden="true"
+                            >
+                              {{ getAccountIcon(a.type, a.subtype) }}
+                            </mat-icon>
+                            <div class="account-main">
+                              <span class="account-name">{{ a.name }}</span>
+                              <span class="account-meta">
+                                {{ a.subtype || a.type || 'Account' }}
+                                @if (a.lastFour) {
+                                  <span class="measured">{{ a.lastFour }}</span>
+                                }
+                              </span>
                             </div>
-                            <span class="balance tabular-nums" [class.liability]="!a.isAsset">
-                              {{ a.balance | currency }}
-                            </span>
                           </div>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            } @else {
-              <div class="empty-state">
-                <mat-icon>account_balance</mat-icon>
-                <p class="empty">
-                  No bank accounts linked yet. Connect an account to track balances.
-                </p>
-                <a mat-flat-button routerLink="/accounts" class="empty-cta">
-                  <mat-icon>add_link</mat-icon>
-                  Connect bank or credit card
-                </a>
-              </div>
-            }
-          </mat-card-content>
-        </mat-card>
+                          <span class="balance measured" [class.liability]="!a.isAsset">
+                            {{ a.balance | currency }}
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              <mat-icon aria-hidden="true">account_balance</mat-icon>
+              <p class="empty">
+                No bank accounts linked yet. Connect an account to track balances.
+              </p>
+              <a mat-flat-button routerLink="/accounts" class="empty-cta">
+                <mat-icon>add_link</mat-icon>
+                Connect bank or credit card
+              </a>
+            </div>
+          }
+        </section>
       } @else if (netWorthError()) {
         <mat-card appearance="outlined" class="section-card error-card" role="alert">
           <mat-card-content class="error-card-body">
@@ -249,12 +256,12 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
         @if (s.quickStats) {
           <section class="quick-stats" aria-label="Key Financial Metrics">
             <div class="section-title-row">
-              <h2>Cash Flow Summary</h2>
+              <h2>Cash flow summary</h2>
             </div>
-            <div class="stats-grid">
-              <mat-card appearance="outlined" class="kpi-card">
-                <span class="kpi-label">Monthly Income</span>
-                <div class="kpi-value tabular-nums">
+            <div class="panels stats-grid">
+              <div class="kpi-cell">
+                <span class="kpi-label">Monthly income</span>
+                <div class="kpi-value measured">
                   {{ s.quickStats.thisMonthIncome | currency }}
                 </div>
                 <div class="kpi-trend">
@@ -264,23 +271,20 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                       [class.status-pill--income]="s.quickStats.momIncomeChangePct >= 0"
                       [class.status-pill--expense]="s.quickStats.momIncomeChangePct < 0"
                     >
-                      <mat-icon class="trend-arrow">{{
-                        s.quickStats.momIncomeChangePct >= 0 ? 'arrow_upward' : 'arrow_downward'
-                      }}</mat-icon>
                       {{ s.quickStats.momIncomeChangePct >= 0 ? '+' : ''
-                      }}{{ s.quickStats.momIncomeChangePct | number: '1.1-1' }}% vs last mo
+                      }}{{ s.quickStats.momIncomeChangePct | number: '1.1-1' }}% vs last month
                     </span>
                   } @else {
                     <span class="status-pill status-pill--neutral">
-                      vs {{ s.quickStats.lastMonthIncome | currency }} last mo
+                      vs {{ s.quickStats.lastMonthIncome | currency }} last month
                     </span>
                   }
                 </div>
-              </mat-card>
+              </div>
 
-              <mat-card appearance="outlined" class="kpi-card">
-                <span class="kpi-label">Monthly Expenses</span>
-                <div class="kpi-value tabular-nums">
+              <div class="kpi-cell">
+                <span class="kpi-label">Monthly expenses</span>
+                <div class="kpi-value measured">
                   {{ s.quickStats.thisMonthExpenses | currency }}
                 </div>
                 <div class="kpi-trend">
@@ -290,24 +294,21 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                       [class.status-pill--income]="s.quickStats.momExpensesChangePct <= 0"
                       [class.status-pill--expense]="s.quickStats.momExpensesChangePct > 0"
                     >
-                      <mat-icon class="trend-arrow">{{
-                        s.quickStats.momExpensesChangePct > 0 ? 'arrow_upward' : 'arrow_downward'
-                      }}</mat-icon>
                       {{ s.quickStats.momExpensesChangePct >= 0 ? '+' : ''
-                      }}{{ s.quickStats.momExpensesChangePct | number: '1.1-1' }}% vs last mo
+                      }}{{ s.quickStats.momExpensesChangePct | number: '1.1-1' }}% vs last month
                     </span>
                   } @else {
                     <span class="status-pill status-pill--neutral">
-                      vs {{ s.quickStats.lastMonthExpenses | currency }} last mo
+                      vs {{ s.quickStats.lastMonthExpenses | currency }} last month
                     </span>
                   }
                 </div>
-              </mat-card>
+              </div>
 
-              <mat-card appearance="outlined" class="kpi-card">
-                <span class="kpi-label">Net Saved This Month</span>
+              <div class="kpi-cell">
+                <span class="kpi-label">Net saved this month</span>
                 <div
-                  class="kpi-value tabular-nums"
+                  class="kpi-value measured"
                   [class.positive-val]="monthlyNetSaved() >= 0"
                   [class.negative-val]="monthlyNetSaved() < 0"
                 >
@@ -320,58 +321,49 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                     [class.status-pill--warning]="savingsRatePct() > 0 && savingsRatePct() < 20"
                     [class.status-pill--expense]="savingsRatePct() <= 0"
                   >
-                    <mat-icon class="trend-arrow">{{
-                      monthlyNetSaved() >= 0 ? 'arrow_upward' : 'arrow_downward'
-                    }}</mat-icon>
                     {{ savingsRatePct() | number: '1.0-1' }}% savings rate
                   </span>
                 </div>
-              </mat-card>
+              </div>
 
-              <mat-card appearance="outlined" class="kpi-card">
-                <span class="kpi-label">Year to Date Net</span>
-                <div class="kpi-value tabular-nums">
+              <div class="kpi-cell">
+                <span class="kpi-label">Year to date net</span>
+                <div class="kpi-value measured">
                   {{ s.quickStats.ytdIncome - s.quickStats.ytdExpenses | currency }}
                 </div>
-                <div class="kpi-trend">
-                  <span class="status-pill status-pill--neutral">
-                    +{{ s.quickStats.ytdIncome | currency }} in · -{{
-                      s.quickStats.ytdExpenses | currency
-                    }}
-                    out
-                  </span>
+                <div class="kpi-trend kpi-ytd-split measured">
+                  <span class="positive-val">+{{ s.quickStats.ytdIncome | currency }} in</span>
+                  <span class="negative-val">-{{ s.quickStats.ytdExpenses | currency }} out</span>
                 </div>
-              </mat-card>
+              </div>
             </div>
           </section>
         }
 
-        <div class="charts-grid">
-          <mat-card appearance="outlined" class="section-card income-expenses">
-            <mat-card-header>
-              <div class="chart-header">
-                <div>
-                  <mat-card-title>
-                    <h2 class="heading-with-icon">
-                      <mat-icon class="section-title-icon">bar_chart</mat-icon>
-                      Income vs. Expenses
-                    </h2>
-                  </mat-card-title>
-                  <mat-card-subtitle class="subtitle">Shared scale across months</mat-card-subtitle>
-                </div>
-                <div class="chart-legend" aria-label="Chart legend">
-                  <span class="legend-item">
-                    <mat-icon class="legend-icon income-icon">north_east</mat-icon>
-                    Income
-                  </span>
-                  <span class="legend-item">
-                    <mat-icon class="legend-icon expense-icon">south_east</mat-icon>
-                    Expenses
-                  </span>
-                </div>
+        <div class="panels charts-grid">
+          <section class="panel-cell income-expenses" aria-label="Income versus expenses">
+            <div class="chart-header">
+              <div>
+                <h2 class="heading-with-icon">
+                  <mat-icon class="section-title-icon" aria-hidden="true">bar_chart</mat-icon>
+                  Income vs. expenses
+                </h2>
+                <p class="subtitle">Shared scale across months</p>
               </div>
-            </mat-card-header>
-            <mat-card-content>
+              <div class="chart-legend" aria-label="Chart legend">
+                <span class="legend-item">
+                  <mat-icon class="legend-icon income-icon" aria-hidden="true">north_east</mat-icon>
+                  Income
+                </span>
+                <span class="legend-item">
+                  <mat-icon class="legend-icon expense-icon" aria-hidden="true"
+                    >south_east</mat-icon
+                  >
+                  Expenses
+                </span>
+              </div>
+            </div>
+            <div class="panel-body">
               @if (s.incomeVsExpenses && s.incomeVsExpenses.length > 0) {
                 <div
                   class="grouped-columns"
@@ -429,28 +421,27 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                   </a>
                 </div>
               }
-            </mat-card-content>
-          </mat-card>
+            </div>
+          </section>
 
-          <mat-card appearance="outlined" class="section-card spending-category">
-            <mat-card-header>
-              <mat-card-title>
-                <h2 class="heading-with-icon">
-                  <mat-icon class="section-title-icon">donut_large</mat-icon>
-                  Spending by Category
-                </h2>
-              </mat-card-title>
-              <mat-card-subtitle class="subtitle">Share of monthly spend</mat-card-subtitle>
-            </mat-card-header>
-            <mat-card-content>
+          <section class="panel-cell spending-category" aria-label="Spending by category">
+            <div class="panel-head">
+              <h2 class="heading-with-icon">
+                <mat-icon class="section-title-icon" aria-hidden="true">donut_large</mat-icon>
+                Spending by category
+              </h2>
+              <p class="subtitle">Share of monthly spend</p>
+            </div>
+            <div class="panel-body">
               @if (categoryBreakdown().length > 0) {
                 <div class="category-bars" role="list" aria-label="Category spending breakdown">
                   @for (c of categoryBreakdown(); track c.category) {
                     <div class="cat-row" role="listitem">
                       <span class="cat-name">
                         <span class="category-pill">
-                          <span class="cat-color-dot" [style.background]="c.color"></span>
-                          <mat-icon class="cat-icon">{{ getCategoryIcon(c.category) }}</mat-icon>
+                          <mat-icon class="cat-icon" aria-hidden="true">{{
+                            getCategoryIcon(c.category)
+                          }}</mat-icon>
                           <span>{{ c.category }}</span>
                         </span>
                       </span>
@@ -464,14 +455,14 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                           "
                         ></mat-progress-bar>
                       </div>
-                      <span class="cat-pct tabular-nums">{{ c.percent | number: '1.0-0' }}%</span>
-                      <span class="cat-amt tabular-nums">{{ c.amount | currency }}</span>
+                      <span class="cat-pct measured">{{ c.percent | number: '1.0-0' }}%</span>
+                      <span class="cat-amt measured">{{ c.amount | currency }}</span>
                     </div>
                   }
                 </div>
               } @else {
                 <div class="empty-state">
-                  <mat-icon>donut_large</mat-icon>
+                  <mat-icon aria-hidden="true">donut_large</mat-icon>
                   <p class="empty">No spending data recorded for this month yet.</p>
                   <a mat-flat-button routerLink="/accounts" class="empty-cta">
                     <mat-icon>add_link</mat-icon>
@@ -479,8 +470,8 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                   </a>
                 </div>
               }
-            </mat-card-content>
-          </mat-card>
+            </div>
+          </section>
         </div>
 
         <mat-card appearance="outlined" class="section-card recent-transactions">
@@ -576,18 +567,20 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                           <th mat-header-cell *matHeaderCellDef class="col-left">Merchant</th>
                           <td mat-cell *matCellDef="let t" class="col-left">
                             <div class="txn-merchant-cell">
-                              <div class="txn-icon-wrap" [class.is-income]="t.amount > 0">
-                                <mat-icon>{{
-                                  getCategoryIcon(effectiveCategory(t), t.amount)
-                                }}</mat-icon>
-                              </div>
+                              <mat-icon
+                                class="txn-icon"
+                                [class.is-income]="t.amount > 0"
+                                aria-hidden="true"
+                              >
+                                {{ getCategoryIcon(effectiveCategory(t), t.amount) }}
+                              </mat-icon>
                               <div class="txn-main">
                                 <span class="txn-desc">{{ t.description }}</span>
                                 @if (t.institutionName || t.accountName) {
                                   <span class="txn-account-sub">
                                     {{ t.institutionName || '' }}
                                     @if (t.institutionName && t.accountName) {
-                                      ·
+                                      ,
                                     }
                                     {{ t.accountName || '' }}
                                   </span>
@@ -736,22 +729,19 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
   `,
   styles: [
     `
-      @use '@angular/material' as mat;
-
-      /* Main Layout & Breathing Room (24px consistent grid gap) */
       .dashboard {
-        padding: 24px 16px 56px;
-        max-width: 1040px;
+        padding: var(--space-lg) var(--space-md) var(--space-2xl);
+        max-width: var(--container);
         width: 100%;
         min-width: 0;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 24px;
+        gap: var(--space-lg);
       }
       @media (min-width: 641px) {
         .dashboard {
-          padding: 32px 24px 64px;
+          padding: var(--space-xl) var(--gutter) var(--space-2xl);
         }
       }
 
@@ -759,738 +749,653 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: var(--space-md);
         flex-wrap: wrap;
       }
       .dashboard-top-row h1 {
+        font-size: var(--text-display);
+        font-weight: var(--display-weight);
+        letter-spacing: var(--tracking-display);
+        color: var(--color-ink);
         margin: 0;
-        font-size: 1.5rem;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        color: var(--mat-sys-on-surface);
       }
       .updated-meta {
         display: block;
-        font-size: 0.8rem;
-        color: var(--color-neutral-muted);
-        margin-top: 2px;
+        margin-top: var(--space-3xs);
+        font-family: var(--font-outlier);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .top-actions {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: var(--space-xs);
       }
-      .btn-top-connect,
+      .btn-top-connect {
+        min-height: 36px;
+        border-color: var(--color-rule-2);
+        color: var(--color-ink);
+      }
       .btn-sync {
-        min-height: 44px;
-        font-weight: 600;
+        min-height: 36px;
+        background-color: var(--color-accent);
+        color: var(--color-accent-ink);
+        font-weight: 500;
       }
       .spinning {
         animation: spin 1s linear infinite;
       }
       @keyframes spin {
-        from {
-          transform: rotate(0deg);
-        }
-        to {
+        100% {
           transform: rotate(360deg);
         }
       }
 
+      /* Passkey Warning Banner */
       .passkey-warning-banner {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        padding: 0.9rem 1.25rem;
-        border-radius: 14px;
-        background: var(--color-warning-bg);
-        border: 1px solid var(--color-warning-border);
-        color: var(--color-warning-text);
-        flex-wrap: wrap;
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-md);
+        border-radius: var(--radius-card);
+        background: var(--color-accent-soft);
+        border: var(--rule-hair) solid var(--color-warning-border);
+        color: var(--color-ink);
       }
-      .passkey-warning-banner .warning-icon {
-        color: var(--color-warning);
+      .warning-icon {
+        color: var(--color-accent);
         flex-shrink: 0;
       }
-      .passkey-warning-banner .warning-message {
+      .warning-message {
         flex: 1;
-        font-size: 0.9rem;
-        font-weight: 500;
-        line-height: 1.45;
+        font-size: var(--text-sm);
       }
-      .passkey-warning-banner .warning-actions {
+      .warning-actions {
         display: flex;
         align-items: center;
-        gap: 0.35rem;
+        gap: var(--space-xs);
       }
       .btn-warning-profile {
-        color: var(--color-warning-text);
-        font-weight: 600;
+        min-height: 36px;
+        border-color: var(--color-accent);
+        color: var(--color-accent);
       }
 
-      /* Outlined Section Cards */
-      .section-card {
-        padding: 24px;
-        min-width: 0;
-        background: var(--mat-sys-surface-container-lowest);
-        border-radius: 16px;
-        border: 1px solid var(--mat-sys-outline-variant);
-        box-shadow: none;
-      }
-      h2 {
-        font-size: 1.1rem;
-        margin: 0;
-        font-weight: 600;
-        color: var(--mat-sys-on-surface);
-        letter-spacing: -0.015em;
+      /* Net Worth Panel */
+      .net-worth-summary {
+        padding: var(--space-lg);
       }
       .net-worth-header {
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 1rem;
+        justify-content: space-between;
+        gap: var(--space-md);
+        margin-bottom: var(--space-sm);
+      }
+      .net-worth-header h2 {
+        font-size: var(--text-section);
+        font-weight: 500;
+        color: var(--color-muted);
       }
       .net-worth-hero {
-        padding-bottom: 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-md);
       }
-      .net-worth-hero .amount {
-        font-size: 2.75rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        margin: 0 0 1rem;
-        color: var(--mat-sys-on-surface);
+      .amount {
+        margin: 0;
+        font-size: clamp(2rem, 4vw, 2.75rem);
+        font-weight: 400;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        color: var(--color-ink);
       }
       .amount.negative {
-        color: var(--color-expense);
+        color: var(--color-bad);
       }
       .breakdown {
         display: flex;
-        gap: 0.75rem;
         flex-wrap: wrap;
+        gap: var(--space-lg);
+        margin: 0;
       }
-      .breakdown-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.4rem 0.85rem;
-        border-radius: 9999px;
-        font-size: 0.85rem;
+      .breakdown-item {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-xs);
+      }
+      .breakdown-item dt {
+        font-size: var(--text-sm);
+        color: var(--color-muted);
+      }
+      .breakdown-item dd {
+        margin: 0;
+        font-size: var(--text-md);
         font-weight: 500;
       }
-      .pill-icon {
-        font-size: 15px;
-        width: 15px;
-        height: 15px;
+      .positive-val {
+        color: var(--color-ok);
       }
-      .asset-pill {
-        background: var(--color-income-bg);
-        color: var(--color-income-text);
-        border: 1px solid var(--color-income-border);
-      }
-      .liability-pill {
-        background: var(--color-expense-bg);
-        color: var(--color-expense-text);
-        border: 1px solid var(--color-expense-border);
-      }
-      .pill-label {
-        color: var(--mat-sys-on-surface-variant);
+      .negative-val {
+        color: var(--color-bad);
       }
 
-      /* Collapsible Institution Groups */
+      /* Institutions inside Net Worth .panels */
       .institutions-container {
-        border-top: 1px solid var(--mat-sys-outline-variant);
-        margin-top: 0.75rem;
-        padding-top: 1.25rem;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
+        display: grid;
+        gap: var(--rule-hair);
+        background: var(--color-rule);
       }
       .institution-group {
-        background: var(--mat-sys-surface-container-low);
-        border-radius: 12px;
-        padding: 0.5rem 1rem;
+        background: var(--color-paper-2);
       }
       .institution-header {
         width: 100%;
-        min-height: 44px;
-        background: transparent;
-        border: none;
-        padding: 0.35rem 0;
         display: flex;
-        justify-content: space-between;
         align-items: center;
+        justify-content: space-between;
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--color-paper-3);
+        border: 0;
+        color: var(--color-ink);
         cursor: pointer;
-        color: inherit;
+        text-align: left;
+        min-height: 44px;
+        transition: background-color var(--dur-micro) var(--ease-out);
+      }
+      .institution-header:hover {
+        background: var(--color-paper-2);
       }
       .inst-info {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: var(--space-xs);
       }
       .inst-icon {
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        background: var(--mat-sys-surface-container);
-        color: var(--mat-sys-on-surface-variant);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .inst-icon mat-icon {
-        font-size: 16px;
-        width: 16px;
-        height: 16px;
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: var(--color-cool);
       }
       .institution-title {
-        font-weight: 600;
-        font-size: 0.925rem;
-        color: var(--mat-sys-on-surface);
+        font-weight: 500;
+        font-size: var(--text-sm);
       }
       .inst-count {
-        font-size: 0.75rem;
-        font-weight: 600;
-        padding: 0.1rem 0.45rem;
-        border-radius: 999px;
-        background: var(--mat-sys-surface-container);
-        color: var(--color-neutral-muted);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: 4px;
+        border: var(--rule-hair) solid var(--color-rule);
       }
       .collapse-chevron {
-        color: var(--color-neutral-muted);
+        color: var(--color-muted);
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
       }
       .account-list {
-        display: flex;
-        flex-direction: column;
-        padding-bottom: 0.35rem;
+        display: grid;
+        gap: var(--rule-hair);
+        background: var(--color-rule);
       }
       .account-item {
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        padding: 0.65rem 0.25rem;
-        border-top: 1px solid var(--mat-sys-outline-variant);
+        justify-content: space-between;
+        gap: var(--space-md);
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--color-paper-2);
       }
       .account-leading {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
+        gap: var(--space-sm);
+        min-width: 0;
       }
-      .account-icon-wrap {
-        width: 34px;
-        height: 34px;
-        border-radius: 8px;
-        background: var(--primary-tint-bg);
-        color: var(--mat-sys-primary);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-      }
-      .account-icon-wrap.is-liability {
-        background: var(--color-expense-bg);
-        color: var(--color-expense);
-      }
-      .account-icon-wrap mat-icon {
+      .account-icon {
         font-size: 18px;
         width: 18px;
         height: 18px;
+        color: var(--color-cool);
+        flex-shrink: 0;
+      }
+      .account-icon.is-liability {
+        color: var(--color-bad);
+      }
+      .account-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
       }
       .account-name {
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
         font-weight: 500;
-        color: var(--mat-sys-on-surface);
+        color: var(--color-ink);
       }
       .account-meta {
-        font-size: 0.78rem;
-        color: var(--color-neutral-muted);
-        display: block;
-        text-transform: capitalize;
+        font-size: var(--text-xs);
+        color: var(--color-muted);
+        display: flex;
+        gap: var(--space-xs);
       }
       .balance {
-        font-weight: 600;
-        font-size: 0.95rem;
-        color: var(--mat-sys-on-surface);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-ink);
+        white-space: nowrap;
       }
       .balance.liability {
-        color: var(--color-expense);
+        color: var(--color-bad);
       }
 
-      /* KPI Cards */
-      .quick-stats {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
+      /* Cash Flow Summary Strip */
+      .section-title-row {
+        margin-bottom: var(--space-sm);
+      }
+      .section-title-row h2 {
+        font-size: var(--text-section);
+        font-weight: 500;
+        color: var(--color-ink);
       }
       .stats-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-        gap: 24px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
       }
-      .kpi-card {
+      @media (max-width: 900px) {
+        .stats-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 520px) {
+        .stats-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .kpi-cell {
+        padding: var(--space-md) var(--space-lg);
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
-        gap: 0.75rem;
-        padding: 20px 24px;
-        background: var(--mat-sys-surface-container-lowest);
-        border: 1px solid var(--mat-sys-outline-variant);
-        border-radius: 16px;
-        box-shadow: none;
+        gap: var(--space-xs);
+        min-width: 0;
       }
       .kpi-label {
-        font-size: 0.75rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--color-neutral-muted);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-muted);
       }
       .kpi-value {
-        font-size: 1.75rem;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        line-height: 1.15;
-        color: var(--mat-sys-on-surface);
-      }
-      .kpi-value.positive-val {
-        color: var(--color-income);
-      }
-      .kpi-value.negative-val {
-        color: var(--color-expense);
+        font-size: var(--text-xl);
+        font-weight: 400;
+        letter-spacing: -0.03em;
+        color: var(--color-ink);
       }
       .kpi-trend {
-        display: flex;
-        align-items: center;
+        margin-top: auto;
       }
-      .trend-arrow {
-        font-size: 14px;
-        width: 14px;
-        height: 14px;
+      .kpi-ytd-split {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+        font-size: var(--text-xs);
       }
 
-      /* Charts Grid */
+      /* Charts Grid (.panels split) */
       .charts-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-        gap: 24px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      @media (max-width: 820px) {
+        .charts-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .panel-cell {
+        padding: var(--space-lg);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+        min-width: 0;
+      }
+      .panel-head h2,
+      .chart-header h2 {
+        font-size: var(--text-title);
+        font-weight: 500;
+        color: var(--color-ink);
       }
       .heading-with-icon {
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
-        margin: 0;
+        gap: var(--space-xs);
       }
       .section-title-icon {
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-        color: var(--mat-sys-primary);
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: var(--color-cool);
+      }
+      .subtitle {
+        font-size: var(--text-xs);
+        color: var(--color-muted);
+        margin-top: var(--space-3xs);
       }
       .chart-header {
         display: flex;
-        justify-content: space-between;
         align-items: flex-start;
-        width: 100%;
-        gap: 12px;
+        justify-content: space-between;
+        gap: var(--space-sm);
         flex-wrap: wrap;
-      }
-      .subtitle {
-        color: var(--color-neutral-muted);
-        font-size: 0.85rem;
-        margin-top: 0.25rem;
       }
       .chart-legend {
         display: flex;
-        gap: 0.85rem;
-        font-size: 0.8rem;
-        color: var(--color-neutral-muted);
+        align-items: center;
+        gap: var(--space-sm);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .legend-item {
         display: inline-flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: var(--space-3xs);
       }
       .legend-icon {
-        font-size: 15px;
-        width: 15px;
-        height: 15px;
+        font-size: 14px;
+        width: 14px;
+        height: 14px;
       }
       .income-icon {
-        color: var(--color-income);
+        color: var(--color-ok);
       }
       .expense-icon {
-        color: var(--color-expense);
+        color: var(--color-bad);
       }
 
-      /* Grouped Columns Chart (Shared Scale) */
+      /* Grouped Columns Chart */
       .grouped-columns {
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: minmax(48px, 1fr);
-        gap: 12px;
+        grid-auto-columns: minmax(0, 1fr);
+        gap: var(--space-md);
         align-items: end;
-        padding-top: 16px;
-        overflow-x: auto;
+        padding-top: var(--space-sm);
       }
       .col-group {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 6px;
+        gap: var(--space-2xs);
       }
       .col-bars {
         display: flex;
         align-items: flex-end;
-        gap: 6px;
+        gap: var(--space-2xs);
         height: 140px;
         width: 100%;
         justify-content: center;
-        border-bottom: 1px solid var(--mat-sys-outline-variant);
-        padding-bottom: 4px;
       }
       .col-bar-slot {
         width: 14px;
         height: 100%;
         display: flex;
         align-items: flex-end;
-        background: var(--mat-sys-surface-container);
-        border-radius: 6px 6px 2px 2px;
+        background: var(--color-paper-3);
+        border-radius: 3px;
         overflow: hidden;
       }
       .col-bar {
         width: 100%;
-        border-radius: 6px 6px 0 0;
-        transition: height 0.25s ease-out;
+        border-radius: 3px 3px 0 0;
+        transition: height var(--dur-short) var(--ease-out);
       }
       .col-bar.income {
-        background: var(--color-income);
+        background: var(--color-ok);
       }
       .col-bar.expense {
-        background: var(--color-expense);
+        background: var(--color-bad);
       }
       .col-month {
-        font-size: 0.78rem;
-        font-weight: 500;
-        color: var(--mat-sys-on-surface-variant);
+        font-family: var(--font-outlier);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .col-net {
-        font-size: 0.72rem;
-        font-weight: 600;
+        font-family: var(--font-outlier);
+        font-size: var(--text-xs);
       }
       .col-net.income {
-        color: var(--color-income);
+        color: var(--color-ok);
       }
       .col-net.expense {
-        color: var(--color-expense);
+        color: var(--color-bad);
       }
 
       /* Category Breakdown */
       .category-bars {
         display: flex;
         flex-direction: column;
-        gap: 1rem;
-        margin-top: 1rem;
+        gap: var(--space-sm);
       }
       .cat-row {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(120px, 1.3fr) minmax(60px, 1fr) 40px 84px;
         align-items: center;
-        gap: 0.75rem;
+        gap: var(--space-sm);
       }
-      .cat-name {
-        width: 9.5rem;
-        display: inline-flex;
-        align-items: center;
+      @media (max-width: 520px) {
+        .cat-row {
+          grid-template-columns: 1fr auto auto;
+        }
+        .cat-progress-wrap {
+          display: none;
+        }
       }
       .category-pill {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.2rem 0.6rem;
-        border-radius: 9999px;
-        font-size: 0.78rem;
-        font-weight: 500;
-        color: var(--mat-sys-on-surface-variant);
-        background: var(--mat-sys-surface-container);
-        border: 1px solid var(--mat-sys-outline-variant);
-        white-space: nowrap;
-        max-width: 100%;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+        color: var(--color-ink);
+        min-width: 0;
       }
       .category-pill span {
         overflow: hidden;
         text-overflow: ellipsis;
-      }
-      .cat-color-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        flex-shrink: 0;
-      }
-      .category-pill.is-income {
-        color: var(--color-income-text);
-        background: var(--color-income-bg);
-        border-color: var(--color-income-border);
-      }
-      .category-pill.is-income .cat-icon {
-        color: var(--color-income);
+        white-space: nowrap;
       }
       .cat-icon {
-        font-size: 15px;
-        width: 15px;
-        height: 15px;
-        color: var(--color-neutral-muted);
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+        color: var(--color-muted);
         flex-shrink: 0;
       }
-      .cat-progress-wrap {
-        flex: 1;
-      }
-      .cat-progress-wrap mat-progress-bar {
-        border-radius: 9999px;
-        overflow: hidden;
-        @include mat.progress-bar-overrides(
-          (
-            track-height: 8px,
-            active-indicator-height: 8px,
-            track-shape: 9999px,
-            track-color: var(--mat-sys-surface-container),
-          )
-        );
-      }
       .cat-pct {
-        width: 2.5rem;
-        font-size: 0.78rem;
-        color: var(--color-neutral-muted);
         text-align: right;
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .cat-amt {
-        width: 4.75rem;
-        font-size: 0.85rem;
-        font-weight: 600;
         text-align: right;
-        color: var(--mat-sys-on-surface);
+        font-size: var(--text-sm);
+        color: var(--color-ink);
       }
 
-      /* Transactions Ledger */
+      /* Recent Transactions */
+      .recent-transactions {
+        border: var(--rule-hair) solid var(--color-rule);
+        border-radius: var(--radius-card);
+        background: var(--color-paper-2);
+        overflow: hidden;
+      }
       .txns-header {
+        padding: var(--space-lg);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
         display: flex;
         flex-direction: column;
-        gap: 1rem;
-        width: 100%;
-        margin-bottom: 1rem;
+        gap: var(--space-md);
+      }
+      .txns-header h2 {
+        font-size: var(--text-title);
+        font-weight: 500;
       }
       .filter-bar {
         display: flex;
-        align-items: center;
-        gap: 12px;
         flex-wrap: wrap;
-        width: 100%;
+        align-items: center;
+        gap: var(--space-sm);
       }
       .search-field {
-        width: 240px;
-        font-size: 0.85rem;
-      }
-      @media (max-width: 640px) {
-        .search-field {
-          width: 100%;
-        }
+        min-width: 220px;
+        flex: 1 1 220px;
+        max-width: 320px;
       }
       .day-groups {
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
       }
       .day-header {
-        font-size: 0.78rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--color-neutral-muted);
-        margin-bottom: 0.35rem;
+        padding: var(--space-xs) var(--space-lg);
+        background: var(--color-paper-3);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
+        font-family: var(--font-outlier);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .table-scroll-container {
         width: 100%;
         overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
       }
       .ledger-table {
         width: 100%;
-        min-width: 600px;
-        border-collapse: collapse;
-        @include mat.table-overrides(
-          (
-            background-color: transparent,
-            row-item-outline-color: var(--mat-sys-outline-variant),
-            row-item-outline-width: 1px,
-            header-headline-color: var(--color-neutral-muted),
-            row-item-label-text-color: var(--mat-sys-on-surface),
-          )
-        );
+        background: transparent;
       }
-      .ledger-table .mat-mdc-header-cell,
-      .ledger-table .mat-mdc-cell {
-        border-left: none;
-        border-right: none;
-        padding-left: 12px;
-        padding-right: 12px;
+      .ledger-table th.mat-mdc-header-cell {
+        font-family: var(--font-body);
+        font-size: var(--text-xs);
+        font-weight: 500;
+        color: var(--color-muted);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
       }
-      .ledger-table .mat-mdc-header-cell:first-child,
-      .ledger-table .mat-mdc-cell:first-child {
-        padding-left: 4px;
-      }
-      .ledger-table .mat-mdc-header-cell:last-child,
-      .ledger-table .mat-mdc-cell:last-child {
-        padding-right: 4px;
-      }
-      .ledger-table .mat-mdc-header-cell {
-        font-size: 0.72rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-      .ledger-row {
-        transition: background-color 0.15s ease-in-out;
+      .ledger-table td.mat-mdc-cell {
+        border-bottom: var(--rule-hair) solid var(--color-rule);
+        color: var(--color-ink);
       }
       .ledger-row--interactive {
         cursor: pointer;
+        transition: background-color var(--dur-micro) var(--ease-out);
       }
-      .ledger-row:hover {
-        background-color: var(--mat-sys-surface-container-low);
-      }
-      .col-left {
-        text-align: left;
-      }
-      .col-center {
-        text-align: center;
-      }
-      .col-right {
-        text-align: right;
+      .ledger-row--interactive:hover {
+        background: var(--color-paper-3);
       }
       .txn-merchant-cell {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        padding: 4px 0;
+        gap: var(--space-sm);
+        padding: var(--space-xs) 0;
       }
-      .txn-icon-wrap {
-        width: 32px;
-        height: 32px;
-        border-radius: 8px;
-        background: var(--color-expense-bg);
-        color: var(--color-expense);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-      }
-      .txn-icon-wrap.is-income {
-        background: var(--color-income-bg);
-        color: var(--color-income);
-      }
-      .txn-icon-wrap mat-icon {
+      .txn-icon {
         font-size: 18px;
         width: 18px;
         height: 18px;
+        color: var(--color-muted);
+        flex-shrink: 0;
+      }
+      .txn-icon.is-income {
+        color: var(--color-ok);
       }
       .txn-main {
         display: flex;
         flex-direction: column;
-        gap: 0.1rem;
+        min-width: 0;
       }
       .txn-desc {
-        font-weight: 600;
-        font-size: 0.875rem;
-        color: var(--mat-sys-on-surface);
+        font-family: var(--font-body);
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-ink);
       }
       .txn-account-sub {
-        font-size: 0.75rem;
-        color: var(--color-neutral-muted);
+        font-family: var(--font-body);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .txn-date {
-        font-size: 0.8rem;
-        color: var(--color-neutral-muted);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
         white-space: nowrap;
       }
       .txn-amt {
-        font-weight: 600;
-        font-size: 0.9rem;
+        font-size: var(--text-sm);
+        font-weight: 500;
         white-space: nowrap;
       }
       .txn-amt.income {
-        color: var(--color-income);
+        color: var(--color-ok);
       }
       .txn-amt.expense {
-        color: var(--mat-sys-on-surface);
+        color: var(--color-ink);
+      }
+      .col-right {
+        text-align: right;
+      }
+      .col-center {
+        text-align: center;
       }
       .view-all-row {
+        padding: var(--space-md) var(--space-lg);
         display: flex;
         justify-content: center;
-        padding-top: 16px;
-      }
-      .btn-view-all {
-        min-height: 44px;
-        font-weight: 600;
+        border-top: var(--rule-hair) solid var(--color-rule);
       }
 
-      /* Error, Empty & Skeleton States */
-      .error-card-body {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        flex-wrap: wrap;
-      }
-      .error-icon {
-        color: var(--color-expense);
-        font-size: 28px;
-        width: 28px;
-        height: 28px;
-      }
-      .error-copy {
-        flex: 1;
-        min-width: 180px;
-      }
-      .error-copy strong {
-        display: block;
-        color: var(--mat-sys-on-surface);
-        margin-bottom: 2px;
-      }
-      .error-copy .error {
-        margin: 0;
-        color: var(--color-neutral-muted);
-        font-size: 0.875rem;
-      }
-      .btn-retry {
-        min-height: 44px;
-        font-weight: 600;
-      }
+      /* Empty & Error States */
       .empty-state {
+        padding: var(--space-xl) var(--space-lg);
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
         text-align: center;
-        gap: 0.75rem;
-        padding: 2.5rem 1rem;
-        color: var(--color-neutral-muted);
+        gap: var(--space-sm);
+        color: var(--color-muted);
       }
       .empty-state mat-icon {
-        font-size: 36px;
-        width: 36px;
-        height: 36px;
-      }
-      .empty {
-        color: var(--color-neutral-muted);
-        margin: 0;
-        font-size: 0.9rem;
+        font-size: 28px;
+        width: 28px;
+        height: 28px;
+        color: var(--color-muted);
       }
       .empty-cta {
-        margin-top: 0.25rem;
-        min-height: 44px;
-        font-weight: 600;
+        margin-top: var(--space-xs);
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
+      }
+      .error-card {
+        border: var(--rule-hair) solid var(--color-expense-border);
+        background: var(--color-bad-soft);
+      }
+      .error-card-body {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md);
+        padding: var(--space-md) var(--space-lg);
+      }
+      .error-icon {
+        color: var(--color-bad);
+      }
+      .error-copy {
+        flex: 1;
+      }
+      .error-copy p {
+        font-size: var(--text-sm);
+        color: var(--color-muted);
+      }
+      .skeleton-card {
+        padding: var(--space-lg);
       }
       .skeleton-row {
         display: flex;
-        gap: 12px;
-        margin-top: 16px;
+        gap: var(--space-sm);
+        margin-top: var(--space-md);
       }
     `,
   ],

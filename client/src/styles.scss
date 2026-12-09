@@ -1,6 +1,12 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 2/3, seed personal-finance-tracker-monitoring-285a·70c8ce7a·2026-12-09·r0) · redesign: full
+ * nav: top-bar (kept) · signature: Net Worth reading in Atkinson Hyperlegible Mono with hairline-ruled Cash Flow & Transactions ledger · states: loading, empty, error, full · console: graphite/paper
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V5 · weakest: E, existing Material 3 component overrides needed full token remapping; mapped all --mat-sys-* and semantic tokens to Console */
 @use '@angular/material' as mat;
+@import url('./tokens.css');
+@import url('./base.css');
 
-/* Self-hosted Material Icons font (zero Google Fonts CDN dependency, offline PWA ready) */
+/* Self-hosted Material Icons font (zero CDN dependency, offline PWA ready) */
 @font-face {
   font-family: 'Material Icons';
   font-style: normal;
@@ -9,26 +15,10 @@
   src: url('/fonts/material-icons.woff2') format('woff2');
 }
 
-/* Self-hosted Inter Variable is bundled via @fontsource-variable/inter in angular.json */
-
-$app-font-stack:
-  'Inter Variable',
-  'Inter',
-  -apple-system,
-  BlinkMacSystemFont,
-  'SF Pro Display',
-  'SF Pro Text',
-  'Segoe UI',
-  Roboto,
-  Helvetica,
-  Arial,
-  sans-serif;
-
 /* ==========================================================================
-   Material 3 Design System (Monarch Money / Copilot-inspired Fintech Theme)
+   Material 3 Design System mapped to Console tokens
    ========================================================================== */
 html {
-  color-scheme: light dark;
   height: 100%;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
@@ -40,9 +30,9 @@ html {
         tertiary: mat.$blue-palette,
       ),
       typography: (
-        plain-family: $app-font-stack,
-        brand-family: $app-font-stack,
-        bold-weight: 700,
+        plain-family: var(--font-body),
+        brand-family: var(--font-display),
+        bold-weight: 500,
         medium-weight: 500,
         regular-weight: 400,
       ),
@@ -50,420 +40,242 @@ html {
     )
   );
 
-  /* Light Mode Neutral Surface Hierarchy & Refined Primary Accent */
   @include mat.theme-overrides(
     (
-      background: #f8fafc,
-      surface: #f8fafc,
-      surface-dim: #f1f5f9,
-      surface-bright: #ffffff,
-      surface-container-lowest: #ffffff,
-      surface-container-low: #ffffff,
-      surface-container: #f1f5f9,
-      surface-container-high: #e2e8f0,
-      surface-container-highest: #cbd5e1,
-      surface-variant: #f1f5f9,
-      on-background: #0f172a,
-      on-surface: #0f172a,
-      on-surface-variant: #475569,
-      outline: #cbd5e1,
-      outline-variant: #e2e8f0,
-      primary: #2563eb,
-      on-primary: #ffffff,
-      primary-container: #eff6ff,
-      on-primary-container: #1e40af,
-      secondary: #475569,
-      on-secondary: #ffffff,
-      secondary-container: #f1f5f9,
-      on-secondary-container: #0f172a,
-      error: #dc2626,
-      on-error: #ffffff,
-      error-container: #fef2f2,
-      on-error-container: #991b1b,
+      background: var(--color-paper),
+      surface: var(--color-paper),
+      surface-dim: var(--color-paper-3),
+      surface-bright: var(--color-paper-2),
+      surface-container-lowest: var(--color-paper-2),
+      surface-container-low: var(--color-paper-2),
+      surface-container: var(--color-paper-2),
+      surface-container-high: var(--color-paper-3),
+      surface-container-highest: var(--color-rule),
+      surface-variant: var(--color-paper-3),
+      on-background: var(--color-ink),
+      on-surface: var(--color-ink),
+      on-surface-variant: var(--color-muted),
+      outline: var(--color-rule-2),
+      outline-variant: var(--color-rule),
+      primary: var(--color-accent),
+      on-primary: var(--color-accent-ink),
+      primary-container: var(--color-accent-soft),
+      on-primary-container: var(--color-ink),
+      secondary: var(--color-cool),
+      on-secondary: var(--color-accent-ink),
+      secondary-container: var(--color-cool-soft),
+      on-secondary-container: var(--color-ink),
+      error: var(--color-bad),
+      on-error: var(--color-accent-ink),
+      error-container: var(--color-bad-soft),
+      on-error-container: var(--color-bad),
     )
   );
 
-  /* Official Angular Material Component Override Mixins */
   @include mat.card-overrides(
     (
-      elevated-container-color: var(--card-bg),
-      elevated-container-shape: 16px,
-      elevated-container-elevation: var(--card-shadow),
-      outlined-container-color: var(--card-bg),
-      outlined-container-shape: 16px,
-      outlined-outline-color: var(--card-border),
+      elevated-container-color: var(--color-paper-2),
+      elevated-container-shape: var(--radius-card),
+      elevated-container-elevation: none,
+      outlined-container-color: var(--color-paper-2),
+      outlined-container-shape: var(--radius-card),
+      outlined-outline-color: var(--color-rule),
       outlined-outline-width: 1px,
-      title-text-font: $app-font-stack,
-      subtitle-text-font: $app-font-stack,
-      subtitle-text-color: var(--text-secondary),
+      title-text-font: var(--font-display),
+      subtitle-text-font: var(--font-body),
+      subtitle-text-color: var(--color-muted),
     )
   );
 
   @include mat.button-overrides(
     (
-      filled-container-shape: 10px,
-      filled-label-text-font: $app-font-stack,
+      filled-container-shape: var(--radius-pill),
+      filled-label-text-font: var(--font-body),
       filled-label-text-weight: 500,
-      outlined-container-shape: 10px,
-      outlined-outline-color: var(--btn-outline-border),
-      outlined-label-text-font: $app-font-stack,
+      outlined-container-shape: var(--radius-pill),
+      outlined-outline-color: var(--color-rule-2),
+      outlined-label-text-font: var(--font-body),
       outlined-label-text-weight: 500,
-      protected-container-shape: 10px,
-      protected-label-text-font: $app-font-stack,
+      protected-container-shape: var(--radius-pill),
+      protected-label-text-font: var(--font-body),
       protected-label-text-weight: 500,
-      text-container-shape: 10px,
-      text-label-text-font: $app-font-stack,
+      text-container-shape: var(--radius-pill),
+      text-label-text-font: var(--font-body),
       text-label-text-weight: 500,
     )
   );
 
   @include mat.form-field-overrides(
     (
-      outlined-container-shape: 12px,
-      outlined-outline-color: var(--card-border),
-      outlined-hover-outline-color: var(--card-border-hover),
-      outlined-focus-outline-color: var(--primary-accent),
-      outlined-focus-outline-width: 2px,
-      outlined-label-text-font: $app-font-stack,
-      outlined-input-text-placeholder-color: var(--input-placeholder-color),
-      filled-label-text-font: $app-font-stack,
-      container-text-font: $app-font-stack,
-      subscript-text-font: $app-font-stack,
+      outlined-container-shape: var(--radius-pill),
+      outlined-outline-color: var(--color-rule-2),
+      outlined-hover-outline-color: var(--color-muted),
+      outlined-focus-outline-color: var(--color-focus),
+      outlined-focus-outline-width: 1px,
+      outlined-label-text-font: var(--font-body),
+      outlined-input-text-placeholder-color: var(--color-muted),
+      filled-label-text-font: var(--font-body),
+      container-text-font: var(--font-body),
+      subscript-text-font: var(--font-body),
     )
   );
 
   @include mat.chips-overrides(
     (
-      container-shape-radius: 8px,
-      label-text-font: $app-font-stack,
-      label-text-size: 0.85rem,
+      container-shape-radius: 4px,
+      label-text-font: var(--font-body),
+      label-text-size: 0.875rem,
       label-text-weight: 500,
-      outline-color: var(--card-border),
+      outline-color: var(--color-rule),
     )
   );
 
   @include mat.progress-bar-overrides(
     (
-      track-shape: 9999px,
-      track-color: var(--surface-muted),
+      track-shape: 2px,
+      track-color: var(--color-paper-3),
     )
   );
 
   @include mat.dialog-overrides(
     (
-      container-color: var(--card-bg),
-      container-shape: 20px,
-      subhead-font: $app-font-stack,
-      supporting-text-font: $app-font-stack,
+      container-color: var(--color-paper-2),
+      container-shape: var(--radius-card),
+      subhead-font: var(--font-display),
+      supporting-text-font: var(--font-body),
     )
   );
 
   @include mat.toolbar-overrides(
     (
-      container-background-color: var(--toolbar-bg),
-      container-text-color: var(--text-main),
-      title-text-font: $app-font-stack,
+      container-background-color: var(--color-toolbar),
+      container-text-color: var(--color-ink),
+      title-text-font: var(--font-display),
     )
   );
-}
-
-@mixin dark-material-overrides {
-  @include mat.theme-overrides(
-    (
-      background: #0b1120,
-      surface: #0b1120,
-      surface-dim: #070b14,
-      surface-bright: #1e293b,
-      surface-container-lowest: #0f172a,
-      surface-container-low: #162032,
-      surface-container: #1e293b,
-      surface-container-high: #263348,
-      surface-container-highest: #334155,
-      surface-variant: #1e293b,
-      on-background: #f8fafc,
-      on-surface: #f8fafc,
-      on-surface-variant: #cbd5e1,
-      outline: #475569,
-      outline-variant: #334155,
-      primary: #60a5fa,
-      on-primary: #0b1120,
-      primary-container: #1e3a8a,
-      on-primary-container: #dbeafe,
-      secondary: #94a3b8,
-      on-secondary: #0f172a,
-      secondary-container: #1e293b,
-      on-secondary-container: #f8fafc,
-      error: #f87171,
-      on-error: #450a0a,
-      error-container: #450a0a,
-      on-error-container: #fecaca,
-    )
-  );
-}
-
-html[data-theme='dark'] {
-  color-scheme: dark;
-  @include dark-material-overrides;
-}
-
-html[data-theme='light'] {
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme='light']) {
-    @include dark-material-overrides;
-  }
 }
 
 /* ==========================================================================
-   Semantic & Surface Design Tokens
+   Semantic Aliases (Console-backed)
    ========================================================================== */
 :root {
-  --app-font-family: #{$app-font-stack};
+  --app-font-family: var(--font-body);
 
-  /* Semantic Financial Status Tokens (Light - WCAG AA >= 4.5:1) */
-  --color-income: #047857;
-  --color-income-bg: rgba(16, 185, 129, 0.1);
-  --color-income-border: rgba(16, 185, 129, 0.24);
-  --color-income-text: #065f46;
+  --color-income: var(--color-ok);
+  --color-income-bg: var(--color-ok-soft);
+  --color-income-border: color-mix(in oklab, var(--color-ok) 35%, transparent);
+  --color-income-text: var(--color-ok);
 
-  --color-expense: #dc2626;
-  --color-expense-bg: rgba(239, 68, 68, 0.1);
-  --color-expense-border: rgba(239, 68, 68, 0.24);
-  --color-expense-text: #991b1b;
+  --color-expense: var(--color-bad);
+  --color-expense-bg: var(--color-bad-soft);
+  --color-expense-border: color-mix(in oklab, var(--color-bad) 35%, transparent);
+  --color-expense-text: var(--color-bad);
 
-  --color-warning: #b45309;
-  --color-warning-bg: rgba(245, 158, 11, 0.11);
-  --color-warning-border: rgba(245, 158, 11, 0.28);
-  --color-warning-text: #92400e;
+  --color-warning: var(--color-accent);
+  --color-warning-bg: var(--color-accent-soft);
+  --color-warning-border: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  --color-warning-text: var(--color-accent);
 
-  --color-neutral-muted: #526071;
-  --color-neutral-muted-bg: rgba(100, 116, 139, 0.1);
-  --color-neutral-muted-border: rgba(100, 116, 139, 0.22);
-  --color-neutral-muted-text: #334155;
+  --color-neutral-muted: var(--color-muted);
+  --color-neutral-muted-bg: var(--color-paper-3);
+  --color-neutral-muted-border: var(--color-rule);
+  --color-neutral-muted-text: var(--color-ink-2);
 
-  /* Surface & Elevation Hierarchy (Light) */
-  --bg-gradient: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  --auth-bg:
-    radial-gradient(circle at 50% 20%, rgba(37, 99, 235, 0.08) 0%, transparent 60%),
-    linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  --toolbar-bg: rgba(255, 255, 255, 0.88);
-  --toolbar-border: rgba(226, 232, 240, 0.85);
-  --card-bg: var(--mat-sys-surface-container-lowest);
-  --card-border: var(--mat-sys-outline-variant);
-  --card-border-subtle: rgba(226, 232, 240, 0.9);
-  --card-border-hover: var(--mat-sys-outline);
-  --card-header-bg: #fafafa;
-  --surface-subtle: #f8fafc;
-  --surface-muted: var(--mat-sys-surface-container);
-  --surface-hover: #f8fafc;
-  --divider-color: #f1f5f9;
-  --border-subtle: #f1f5f9;
-  --border-muted: #cbd5e1;
-  --border-account: #edf2f7;
-  --badge-neutral-bg: #e2e8f0;
-  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --card-shadow-elevated:
-    0 4px 6px -1px rgba(15, 23, 42, 0.04), 0 2px 4px -2px rgba(15, 23, 42, 0.03);
-  --card-shadow-hover:
-    0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-  --auth-card-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --bg-gradient: var(--color-paper);
+  --auth-bg: var(--color-paper);
+  --toolbar-bg: var(--color-toolbar);
+  --toolbar-border: var(--color-rule);
+  --card-bg: var(--color-paper-2);
+  --card-border: var(--color-rule);
+  --card-border-subtle: var(--color-rule);
+  --card-border-hover: var(--color-rule-2);
+  --card-header-bg: var(--color-paper-3);
+  --surface-subtle: var(--color-paper-3);
+  --surface-muted: var(--color-paper-3);
+  --surface-hover: var(--color-paper-3);
+  --divider-color: var(--color-rule);
+  --border-subtle: var(--color-rule);
+  --border-muted: var(--color-rule-2);
+  --border-account: var(--color-rule);
+  --badge-neutral-bg: var(--color-paper-3);
+  --card-shadow: none;
+  --card-shadow-elevated: none;
+  --card-shadow-hover: none;
+  --auth-card-shadow: none;
 
-  /* Typography Hierarchy (Light) */
-  --text-main: var(--mat-sys-on-surface);
-  --text-strong: #1e293b;
-  --text-body: #334155;
-  --text-secondary: var(--mat-sys-on-surface-variant);
-  --text-muted: var(--color-neutral-muted);
-  --text-subtle: #94a3b8;
-  --input-placeholder-color: rgba(15, 23, 42, 0.38);
+  --text-main: var(--color-ink);
+  --text-strong: var(--color-ink);
+  --text-body: var(--color-ink-2);
+  --text-secondary: var(--color-muted);
+  --text-muted: var(--color-muted);
+  --text-subtle: var(--color-muted);
+  --input-placeholder-color: var(--color-muted);
 
-  /* Primary Accent Tokens (Light) */
-  --primary-accent: var(--mat-sys-primary);
-  --primary-hover: #1d4ed8;
-  --primary-text: #1d4ed8;
-  --primary-soft-bg: #eef2ff;
-  --primary-tint-bg: var(--mat-sys-primary-container);
-  --primary-tint-border: #bfdbfe;
-  --primary-hover-border: #93c5fd;
-  --btn-dark-bg: #0f172a;
-  --btn-outline-border: rgba(203, 213, 225, 0.85);
+  --primary-accent: var(--color-accent);
+  --primary-hover: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink));
+  --primary-text: var(--color-accent);
+  --primary-soft-bg: var(--color-accent-soft);
+  --primary-tint-bg: var(--color-cool-soft);
+  --primary-tint-border: color-mix(in oklab, var(--color-cool) 35%, transparent);
+  --primary-hover-border: var(--color-cool);
+  --btn-dark-bg: var(--color-accent);
+  --btn-outline-border: var(--color-rule-2);
 
-  /* Aliased Semantic Tokens for Existing Components */
-  --success-color: #10b981;
-  --success-text: var(--color-income);
-  --success-strong: #047857;
-  --success-pill-text: var(--color-income-text);
-  --success-bg: var(--color-income-bg);
-  --success-banner-bg: #ecfdf5;
-  --success-banner-border: #a7f3d0;
+  --success-color: var(--color-ok);
+  --success-text: var(--color-ok);
+  --success-strong: var(--color-ok);
+  --success-pill-text: var(--color-ok);
+  --success-bg: var(--color-ok-soft);
+  --success-banner-bg: var(--color-ok-soft);
+  --success-banner-border: color-mix(in oklab, var(--color-ok) 35%, transparent);
 
-  --danger-color: #ef4444;
-  --danger-text: var(--color-expense);
-  --danger-strong: #b91c1c;
-  --danger-pill-text: var(--color-expense-text);
-  --danger-rose: #e11d48;
-  --danger-bg: var(--color-expense-bg);
-  --danger-banner-bg: #fef2f2;
-  --danger-banner-border: #fecaca;
-  --danger-outline-border: #fee2e2;
+  --danger-color: var(--color-bad);
+  --danger-text: var(--color-bad);
+  --danger-strong: var(--color-bad);
+  --danger-pill-text: var(--color-bad);
+  --danger-rose: var(--color-bad);
+  --danger-bg: var(--color-bad-soft);
+  --danger-banner-bg: var(--color-bad-soft);
+  --danger-banner-border: color-mix(in oklab, var(--color-bad) 35%, transparent);
+  --danger-outline-border: color-mix(in oklab, var(--color-bad) 35%, transparent);
 
-  --warning-bg: #fffbeb;
-  --warning-border: #fde68a;
-  --warning-text: var(--color-warning-text);
-  --warning-icon: var(--color-warning);
-  --warning-btn-border: #f59e0b;
-  --warning-btn-outline: rgba(146, 64, 14, 0.35);
+  --warning-bg: var(--color-accent-soft);
+  --warning-border: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  --warning-text: var(--color-accent);
+  --warning-icon: var(--color-accent);
+  --warning-btn-border: var(--color-accent);
+  --warning-btn-outline: color-mix(in oklab, var(--color-accent) 35%, transparent);
 
-  --alert-bg: #fefce8;
-  --alert-border: #fef08a;
-  --alert-text: #854d0e;
+  --alert-bg: var(--color-accent-soft);
+  --alert-border: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  --alert-text: var(--color-accent);
 
-  --info-banner-bg: rgba(37, 99, 235, 0.05);
-  --info-banner-border: rgba(37, 99, 235, 0.16);
-  --info-banner-text: #1e40af;
-  --info-badge-bg: rgba(37, 99, 235, 0.12);
-  --info-tint-text: #1e40af;
+  --info-banner-bg: var(--color-cool-soft);
+  --info-banner-border: color-mix(in oklab, var(--color-cool) 35%, transparent);
+  --info-banner-text: var(--color-cool);
+  --info-badge-bg: var(--color-cool-soft);
+  --info-tint-text: var(--color-cool);
 
-  --chat-user-bg: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-}
-
-@mixin dark-semantic-tokens {
-  /* Semantic Financial Status Tokens (Dark) */
-  --color-income: #34d399;
-  --color-income-bg: rgba(52, 211, 153, 0.14);
-  --color-income-border: rgba(52, 211, 153, 0.28);
-  --color-income-text: #6ee7b7;
-
-  --color-expense: #f87171;
-  --color-expense-bg: rgba(248, 113, 113, 0.14);
-  --color-expense-border: rgba(248, 113, 113, 0.28);
-  --color-expense-text: #fca5a5;
-
-  --color-warning: #fbbf24;
-  --color-warning-bg: rgba(251, 191, 36, 0.14);
-  --color-warning-border: rgba(251, 191, 36, 0.3);
-  --color-warning-text: #fde68a;
-
-  --color-neutral-muted: #94a3b8;
-  --color-neutral-muted-bg: rgba(148, 163, 184, 0.14);
-  --color-neutral-muted-border: rgba(148, 163, 184, 0.25);
-  --color-neutral-muted-text: #cbd5e1;
-
-  /* Surface & Elevation Hierarchy (Dark) */
-  --bg-gradient: linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
-  --auth-bg:
-    radial-gradient(circle at 50% 20%, rgba(59, 130, 246, 0.14) 0%, transparent 60%),
-    linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
-  --toolbar-bg: rgba(15, 23, 42, 0.88);
-  --toolbar-border: rgba(51, 65, 85, 0.85);
-  --card-bg: var(--mat-sys-surface-container-low);
-  --card-border: var(--mat-sys-outline-variant);
-  --card-border-subtle: rgba(51, 65, 85, 0.9);
-  --card-border-hover: var(--mat-sys-outline);
-  --card-header-bg: #131c2e;
-  --surface-subtle: #162032;
-  --surface-muted: #283548;
-  --surface-hover: #263348;
-  --divider-color: #334155;
-  --border-subtle: #334155;
-  --border-muted: #475569;
-  --border-account: #334155;
-  --badge-neutral-bg: #334155;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
-  --card-shadow-elevated: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-  --card-shadow-hover: 0 10px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
-  --auth-card-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.35);
-
-  /* Typography Hierarchy (Dark) */
-  --text-main: var(--mat-sys-on-surface);
-  --text-strong: #e2e8f0;
-  --text-body: #cbd5e1;
-  --text-secondary: var(--mat-sys-on-surface-variant);
-  --text-muted: var(--color-neutral-muted);
-  --text-subtle: #64748b;
-  --input-placeholder-color: rgba(248, 250, 252, 0.36);
-
-  /* Primary Accent Tokens (Dark) */
-  --primary-accent: #3b82f6;
-  --primary-hover: #60a5fa;
-  --primary-text: #60a5fa;
-  --primary-soft-bg: rgba(59, 130, 246, 0.16);
-  --primary-tint-bg: rgba(59, 130, 246, 0.16);
-  --primary-tint-border: rgba(59, 130, 246, 0.35);
-  --primary-hover-border: #60a5fa;
-  --btn-dark-bg: #2563eb;
-  --btn-outline-border: rgba(71, 85, 105, 0.85);
-
-  /* Aliased Semantic Tokens (Dark) */
-  --success-color: var(--color-income);
-  --success-text: var(--color-income);
-  --success-strong: #6ee7b7;
-  --success-pill-text: var(--color-income-text);
-  --success-bg: var(--color-income-bg);
-  --success-banner-bg: rgba(16, 185, 129, 0.14);
-  --success-banner-border: rgba(52, 211, 153, 0.35);
-
-  --danger-color: var(--color-expense);
-  --danger-text: var(--color-expense);
-  --danger-strong: #fca5a5;
-  --danger-pill-text: var(--color-expense-text);
-  --danger-rose: #fb7185;
-  --danger-bg: var(--color-expense-bg);
-  --danger-banner-bg: rgba(239, 68, 68, 0.14);
-  --danger-banner-border: rgba(248, 113, 113, 0.35);
-  --danger-outline-border: rgba(248, 113, 113, 0.3);
-
-  --warning-bg: var(--color-warning-bg);
-  --warning-border: var(--color-warning-border);
-  --warning-text: var(--color-warning-text);
-  --warning-icon: var(--color-warning);
-  --warning-btn-border: #fbbf24;
-  --warning-btn-outline: rgba(252, 211, 77, 0.4);
-
-  --alert-bg: rgba(234, 179, 8, 0.14);
-  --alert-border: rgba(250, 204, 21, 0.35);
-  --alert-text: #fde047;
-
-  --info-banner-bg: rgba(59, 130, 246, 0.12);
-  --info-banner-border: rgba(59, 130, 246, 0.3);
-  --info-banner-text: #93c5fd;
-  --info-badge-bg: rgba(59, 130, 246, 0.25);
-  --info-tint-text: #93c5fd;
-
-  --chat-user-bg: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-}
-
-:root[data-theme='dark'] {
-  @include dark-semantic-tokens;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    @include dark-semantic-tokens;
-  }
+  --chat-user-bg: var(--color-paper-3);
 }
 
 /* ==========================================================================
-   Global Base, Typography & Tabular Numeric Alignment
+   Global Base & Material Icons
    ========================================================================== */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-  font-family: inherit;
 }
 
 body {
   height: 100%;
   margin: 0;
-  font-family: var(--mat-sys-body-large-font, #{$app-font-stack});
+  font-family: var(--font-body);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
-  background: var(--bg-gradient);
-  background-attachment: fixed;
-  color: var(--text-main);
+  background: var(--color-paper);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -472,7 +284,7 @@ body {
   font-family: 'Material Icons';
   font-weight: normal;
   font-style: normal;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1;
   letter-spacing: normal;
   text-transform: none;
@@ -486,7 +298,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Enforce tabular-nums across all financial numbers, percentages, dates, tables, and inputs */
 table,
 th,
 td,
@@ -509,50 +320,75 @@ textarea,
 .txn-amount,
 .percentage,
 .date {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1;
+  font-family: var(--font-outlier);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings:
+    'tnum' 1,
+    'zero' 1;
 }
 
 /* ==========================================================================
-   Semantic Status Pills & Badges
+   Console Hairline Panel Surface
+   ========================================================================== */
+.panels {
+  display: grid;
+  gap: var(--rule-hair);
+  background: var(--color-rule);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.panels > * {
+  background: var(--color-paper-2);
+}
+
+/* ==========================================================================
+   Semantic Status Chips (Console: 1px rule, 4px radius, sentence case)
    ========================================================================== */
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: 4px;
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  border: 1px solid transparent;
+  border: 1px solid var(--color-rule);
   white-space: nowrap;
 }
 
 .status-pill--income {
-  color: var(--color-income-text);
-  background-color: var(--color-income-bg);
+  color: var(--color-ok);
+  background-color: var(--color-ok-soft);
   border-color: var(--color-income-border);
 }
 
 .status-pill--expense {
-  color: var(--color-expense-text);
-  background-color: var(--color-expense-bg);
+  color: var(--color-bad);
+  background-color: var(--color-bad-soft);
   border-color: var(--color-expense-border);
 }
 
 .status-pill--warning {
-  color: var(--color-warning-text);
-  background-color: var(--color-warning-bg);
+  color: var(--color-accent);
+  background-color: var(--color-accent-soft);
   border-color: var(--color-warning-border);
 }
 
+.status-pill--cool {
+  color: var(--color-cool);
+  background-color: var(--color-cool-soft);
+  border-color: var(--primary-tint-border);
+}
+
 .status-pill--neutral {
-  color: var(--color-neutral-muted-text);
-  background-color: var(--color-neutral-muted-bg);
-  border-color: var(--color-neutral-muted-border);
+  color: var(--color-ink-2);
+  background-color: var(--color-paper-3);
+  border-color: var(--color-rule);
 }
 
 /* ==========================================================================
@@ -567,92 +403,46 @@ textarea,
 }
 
 /* ==========================================================================
-   Navigation Shell, Dialogs & Keyboard Focus Polish
+   Navigation Shell, Dialogs & Focus
    ========================================================================== */
-.top-toolbar {
-  box-shadow: none;
-  padding: 0;
-}
-
 .nav-pill-link {
-  --mdc-text-button-container-shape: 999px;
-  border-radius: 999px;
-  color: var(--mat-sys-on-surface-variant);
+  --mdc-text-button-container-shape: var(--radius-pill);
+  border-radius: var(--radius-pill);
+  color: var(--color-muted);
   font-weight: 500;
-  padding: 0 14px;
+  padding: 0 var(--space-sm);
+  min-height: 36px;
   flex-shrink: 0;
   transition:
-    background-color 0.15s ease-in-out,
-    color 0.15s ease-in-out;
-}
-
-.mobile-menu-trigger {
-  display: none;
-  color: var(--mat-sys-on-surface);
-}
-
-.mat-mdc-menu-item.mobile-menu-item--active {
-  background-color: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  font-weight: 600;
-}
-
-.mat-mdc-menu-item.mobile-menu-item--active .mat-icon {
-  color: var(--mat-sys-primary);
-}
-
-@media (max-width: 640px) {
-  mat-toolbar.top-toolbar.mat-toolbar {
-    height: 60px;
-    padding: 0;
-  }
-
-  mat-toolbar.top-toolbar .toolbar-inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 16px;
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  mat-toolbar.top-toolbar .header-actions {
-    display: none;
-  }
-
-  mat-toolbar.top-toolbar .mobile-menu-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out);
 }
 
 .nav-pill-link:hover {
-  background-color: var(--mat-sys-surface-container);
-  color: var(--mat-sys-on-surface);
+  background-color: var(--color-paper-2);
+  color: var(--color-ink);
 }
 
 .nav-pill-link.nav-link--active {
-  background-color: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-  font-weight: 600;
+  background-color: var(--color-cool-soft);
+  color: var(--color-cool);
+  font-weight: 500;
 }
 
 .nav-pill-link.nav-link--active mat-icon {
-  color: var(--mat-sys-primary);
+  color: var(--color-cool);
 }
 
-/* Consistent 24px dialog padding & clear primary vs ghost action spacing */
+/* Consistent dialog padding & hairline surface */
 .mat-mdc-dialog-container .mdc-dialog__surface {
-  padding: 24px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  box-shadow: var(--card-shadow-elevated);
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
+  box-shadow: none;
+  background: var(--color-paper-2);
 }
 
 .mat-mdc-dialog-container .mat-mdc-dialog-title {
-  padding: 0 0 16px;
+  padding: 0 0 var(--space-md);
   margin: 0;
 }
 
@@ -661,24 +451,24 @@ textarea,
 }
 
 .mat-mdc-dialog-container .mat-mdc-dialog-actions {
-  padding: 20px 0 0;
-  gap: 12px;
+  padding: var(--space-md) 0 0;
+  gap: var(--space-sm);
   justify-content: flex-end;
 }
 
-/* Accessible WCAG AA keyboard focus indicators across light & dark modes */
+/* Instant keyboard focus ring (3:1+) */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--mat-sys-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 /* ==========================================================================
-   Skeleton Loaders & Reduced Motion Accessibility
+   Skeleton Loaders
    ========================================================================== */
 @keyframes skeleton-pulse {
   0%,
@@ -692,15 +482,15 @@ textarea:focus-visible,
 
 .skeleton-line {
   height: 14px;
-  border-radius: 8px;
-  background: var(--mat-sys-surface-container-high);
+  border-radius: 4px;
+  background: var(--color-paper-3);
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
 .skeleton-line--lg {
   height: 36px;
   width: 55%;
-  border-radius: 10px;
+  border-radius: 6px;
 }
 
 .skeleton-line--sm {
@@ -708,56 +498,48 @@ textarea:focus-visible,
   width: 35%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
 /* ==========================================================================
-   Subtle Surface & Form Polish (Token-backed, zero !important)
+   Controls & Form Polish (Console 6px pill, 36px height, 44px hit target)
    ========================================================================== */
 .mat-mdc-card {
+  box-shadow: none !important;
   transition:
-    box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border-color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
 }
 
 .mat-mdc-button-base {
-  letter-spacing: 0.01em;
+  white-space: nowrap;
   transition:
-    background-color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out,
-    transform 0.15s ease-in-out;
+    background-color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 .mat-mdc-progress-bar {
-  border-radius: 9999px;
+  border-radius: 2px;
   overflow: hidden;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--input-placeholder-color);
-  opacity: 1;
+  color: var(--color-muted);
+  opacity: 0.7;
 }
 
-/* Hide Material input placeholder while mat-label rests inside the box; show when floating/focused */
 .mat-mdc-form-field .mat-mdc-input-element::placeholder {
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-micro) var(--ease-out);
 }
 
 .mat-mdc-form-field.mat-focused .mat-mdc-input-element::placeholder,
 .mat-mdc-form-field .mdc-text-field--label-floating .mat-mdc-input-element::placeholder,
 .mat-mdc-form-field .mat-mdc-input-element:not(:placeholder-shown)::placeholder {
-  color: var(--input-placeholder-color);
-  opacity: 1;
+  color: var(--color-muted);
+  opacity: 0.7;
+}
+
+.mat-mdc-form-field-subscript-wrapper {
+  min-height: 1lh;
 }

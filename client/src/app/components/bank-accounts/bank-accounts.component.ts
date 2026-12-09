@@ -44,36 +44,18 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         </a>
       </div>
       <header class="page-header">
-        <div class="header-icon">
-          <mat-icon>account_balance</mat-icon>
-        </div>
         <div class="header-text">
           <h1>Bank Accounts</h1>
           <p class="subtitle">
             Connect and manage your bank or credit card to automatically sync transactions and
-            balances
+            balances.
           </p>
         </div>
-      </header>
-
-      @if (config(); as cfg) {
-        @if (!cfg.plaidConfigured) {
-          <mat-card appearance="outlined" class="alert-card">
-            <mat-card-content class="alert-content">
-              <mat-icon class="alert-icon">warning_amber</mat-icon>
-              <div>
-                <strong>Plaid Integration Not Configured</strong>
-                <p>
-                  Add <code>PLAID_CLIENT_ID</code> and <code>PLAID_SECRET</code> to your server
-                  environment to link live institutions.
-                </p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        } @else {
-          <div class="action-banner">
+        @if (config(); as cfg) {
+          @if (cfg.plaidConfigured) {
             <button
               mat-flat-button
+              type="button"
               class="btn-connect"
               (click)="connectBank()"
               [disabled]="connecting()"
@@ -81,63 +63,81 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
               <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
               {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
             </button>
+          }
+        }
+      </header>
+
+      @if (config(); as cfg) {
+        @if (!cfg.plaidConfigured) {
+          <div class="alert-panel" role="status">
+            <mat-icon class="alert-icon" aria-hidden="true">warning_amber</mat-icon>
+            <div>
+              <strong>Plaid integration not configured</strong>
+              <p>
+                Add <code class="measured">PLAID_CLIENT_ID</code> and
+                <code class="measured">PLAID_SECRET</code> to your server environment to link live
+                institutions.
+              </p>
+            </div>
           </div>
         }
       }
 
       @if (error(); as err) {
-        <div class="error-banner">
-          <mat-icon>error_outline</mat-icon>
+        <div class="error-banner" role="alert">
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
           <span>{{ err }}</span>
         </div>
       }
 
-      <section class="enrollments">
+      <section class="enrollments" aria-label="Connected institutions">
         <div class="section-title-row">
-          <h2>Connected Institutions</h2>
-          <span class="count-badge">{{ enrollments().length }} linked</span>
+          <h2>Connected institutions</h2>
+          <span class="status-pill status-pill--neutral measured"
+            >{{ enrollments().length }} linked</span
+          >
         </div>
 
         @if (enrollments().length === 0) {
-          <mat-card appearance="outlined" class="empty-state-card">
-            <div class="empty-icon-wrap">
-              <mat-icon>account_balance</mat-icon>
+          <div class="panels empty-state-panel">
+            <div class="empty-state-inner">
+              <mat-icon aria-hidden="true">account_balance</mat-icon>
+              <h3>No accounts connected yet</h3>
+              <p class="empty">
+                Connect your bank or credit card to automatically import balances, monitor cash
+                flow, and track net worth.
+              </p>
+              @if (config()?.plaidConfigured) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  class="btn-connect"
+                  (click)="connectBank()"
+                  [disabled]="connecting()"
+                >
+                  <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
+                  {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
+                </button>
+              }
             </div>
-            <h3>No accounts connected yet</h3>
-            <p class="empty">
-              Connect your bank or credit card to automatically import balances, monitor cash flow,
-              and track net worth.
-            </p>
-            @if (config()?.plaidConfigured) {
-              <button
-                mat-flat-button
-                class="btn-connect"
-                (click)="connectBank()"
-                [disabled]="connecting()"
-              >
-                <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
-                {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
-              </button>
-            }
-          </mat-card>
+          </div>
         } @else {
-          <div class="enrollment-list">
+          <div class="panels enrollment-list">
             @for (e of enrollments(); track e.enrollmentId) {
-              <mat-card appearance="outlined" class="enrollment-card">
+              <div class="enrollment-block">
                 <div class="enrollment-header">
                   <div class="institution-info">
-                    <div class="institution-avatar">
-                      <mat-icon>account_balance</mat-icon>
-                    </div>
-                    <div>
+                    <mat-icon class="inst-icon" aria-hidden="true">account_balance</mat-icon>
+                    <div class="institution-title-group">
                       <h3 class="institution">
                         {{ e.institutionName || 'Bank Account' }}
                       </h3>
-                      <span class="enrollment-sub">Sync active</span>
+                      <span class="status-pill status-pill--income">Sync active</span>
                     </div>
                   </div>
                   <button
                     mat-stroked-button
+                    type="button"
                     class="btn-disconnect"
                     (click)="confirmDisconnect(e)"
                     [disabled]="disconnecting() === e.enrollmentId"
@@ -155,24 +155,26 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
                     </div>
                   } @else {
                     @if (accountsByEnrollment()[e.enrollmentId]; as accounts) {
-                      <mat-list class="accounts">
+                      <div class="accounts-rows">
                         @for (a of accounts; track a.id) {
-                          <mat-list-item class="account">
-                            <mat-icon matListItemIcon class="acct-icon">{{
-                              getAccountIcon(a.type, a.subtype)
-                            }}</mat-icon>
-                            <span matListItemTitle class="name">{{ a.name }}</span>
-                            <span matListItemLine class="meta">
-                              <span class="chip-digits">···· {{ a.last_four }}</span>
+                          <div class="account-row">
+                            <div class="account-row-left">
+                              <mat-icon class="acct-icon" aria-hidden="true">{{
+                                getAccountIcon(a.type, a.subtype)
+                              }}</mat-icon>
+                              <span class="name">{{ a.name }}</span>
+                            </div>
+                            <div class="account-row-meta">
+                              <span class="chip-digits measured">{{ a.last_four }}</span>
                               <span class="chip-type">{{ a.type }}</span>
-                            </span>
-                          </mat-list-item>
+                            </div>
+                          </div>
                         }
-                      </mat-list>
+                      </div>
                     }
                   }
                 </div>
-              </mat-card>
+              </div>
             }
           </div>
         }
@@ -181,329 +183,228 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
   `,
   styles: [
     `
-      .top-toolbar {
-        background: var(--toolbar-bg);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--toolbar-border);
-        position: sticky;
-        top: 0;
-        z-index: 100;
-        height: 64px;
-      }
-      .toolbar-inner {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-        max-width: 760px;
-        margin: 0 auto;
-        padding: 0 1rem;
-      }
-      .back-link {
-        font-weight: 500;
-        color: var(--text-secondary) !important;
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-      }
-      .header-actions {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-      }
-      .nav-link {
-        color: var(--text-secondary) !important;
-        font-weight: 500;
-      }
-      .btn-logout {
-        border-color: var(--btn-outline-border) !important;
-        color: var(--text-secondary) !important;
-        font-size: 0.875rem;
-      }
-      .btn-logout:hover {
-        background: var(--surface-muted) !important;
-        color: var(--text-main) !important;
-      }
       .bank-accounts {
-        padding: 2.5rem 1.25rem 4rem;
-        max-width: 760px;
+        padding: var(--space-lg) var(--space-md) var(--space-2xl);
+        max-width: var(--container);
+        width: 100%;
+        min-width: 0;
         margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-lg);
       }
+      @media (min-width: 641px) {
+        .bank-accounts {
+          padding: var(--space-xl) var(--gutter) var(--space-2xl);
+        }
+      }
+
       .breadcrumb-row {
-        margin-bottom: 0.75rem;
+        display: flex;
+        align-items: center;
       }
       .back-link {
-        color: var(--mat-sys-on-surface-variant);
-        min-height: 44px;
+        color: var(--color-muted);
+        padding-inline: var(--space-xs);
+        min-height: 36px;
       }
+      .back-link:hover {
+        color: var(--color-ink);
+      }
+
       .page-header {
         display: flex;
-        align-items: flex-start;
-        gap: 1.25rem;
-        margin-bottom: 2rem;
-      }
-      .header-icon {
-        width: 52px;
-        height: 52px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-        flex-shrink: 0;
-      }
-      .header-icon mat-icon {
-        font-size: 28px;
-        width: 28px;
-        height: 28px;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--space-md);
+        flex-wrap: wrap;
       }
       .header-text h1 {
-        margin: 0 0 0.35rem;
-        font-size: 1.85rem;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        color: var(--text-main);
+        font-size: var(--text-display);
+        font-weight: var(--display-weight);
+        letter-spacing: var(--tracking-display);
+        color: var(--color-ink);
+        margin: 0;
       }
       .subtitle {
-        color: var(--text-muted);
-        margin: 0;
-        font-size: 0.95rem;
-        line-height: 1.5;
-      }
-      .action-banner {
-        margin-bottom: 2rem;
+        margin-top: var(--space-2xs);
+        font-size: var(--text-sm);
+        color: var(--color-muted);
+        max-width: 58ch;
       }
       .btn-connect {
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-        color: #ffffff !important;
-        font-weight: 600;
-        padding: 0.75rem 1.5rem !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        transition:
-          transform 0.15s ease,
-          box-shadow 0.15s ease;
+        min-height: 36px;
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
+        font-weight: 500;
       }
-      .btn-connect:hover:not([disabled]) {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
-      }
-      .alert-card {
-        background: var(--alert-bg) !important;
-        border: 1px solid var(--alert-border) !important;
-        border-radius: 14px !important;
-        margin-bottom: 2rem;
-      }
-      .alert-content {
+
+      .alert-panel {
         display: flex;
-        gap: 0.85rem;
         align-items: flex-start;
-        color: var(--alert-text);
-        font-size: 0.9rem;
-      }
-      .alert-content p {
-        margin: 0.25rem 0 0;
+        gap: var(--space-sm);
+        padding: var(--space-md) var(--space-lg);
+        border-radius: var(--radius-card);
+        background: var(--color-accent-soft);
+        border: var(--rule-hair) solid var(--color-warning-border);
+        color: var(--color-ink);
       }
       .alert-icon {
-        color: var(--warning-icon);
+        color: var(--color-accent);
+        flex-shrink: 0;
       }
+      .alert-panel p {
+        margin-top: var(--space-3xs);
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
+      }
+
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        padding: 0.85rem 1.15rem;
-        border-radius: 12px;
-        margin-bottom: 1.5rem;
-        font-size: 0.9rem;
-        background: var(--danger-banner-bg);
-        border: 1px solid var(--danger-banner-border);
-        color: var(--danger-strong);
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-md);
+        border-radius: var(--radius-card);
+        background: var(--color-bad-soft);
+        border: var(--rule-hair) solid var(--color-expense-border);
+        color: var(--color-bad);
+        font-size: var(--text-sm);
       }
+
       .section-title-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 1.25rem;
+        gap: var(--space-sm);
+        margin-bottom: var(--space-sm);
       }
       .section-title-row h2 {
-        font-size: 1.2rem;
-        font-weight: 700;
-        color: var(--text-main);
-        margin: 0;
-        letter-spacing: -0.01em;
+        font-size: var(--text-section);
+        font-weight: 500;
+        color: var(--color-ink);
       }
-      .count-badge {
-        font-size: 0.8rem;
-        font-weight: 600;
-        padding: 0.25rem 0.65rem;
-        background: var(--badge-neutral-bg);
-        color: var(--text-secondary);
-        border-radius: 20px;
-      }
-      .empty-state-card {
-        padding: 3rem 2rem;
-        text-align: center;
-        background: var(--card-bg) !important;
-        border-radius: 16px !important;
-        border: 1px dashed var(--border-muted) !important;
-      }
-      .empty-icon-wrap {
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        background: var(--surface-muted);
-        color: var(--text-subtle);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin: 0 auto 1.25rem;
-      }
-      .empty-icon-wrap mat-icon {
-        font-size: 32px;
-        width: 32px;
-        height: 32px;
-      }
-      .empty-state-card h3 {
-        margin: 0 0 0.5rem;
-        font-size: 1.1rem;
-        font-weight: 600;
-        color: var(--text-strong);
-      }
-      .empty-state-card .empty {
-        color: var(--text-muted);
-        margin: 0 auto;
-        max-width: 420px;
-        font-size: 0.925rem;
-        line-height: 1.5;
-      }
-      .enrollment-list {
+
+      .empty-state-inner {
+        padding: var(--space-2xl) var(--space-lg);
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
+        align-items: center;
+        text-align: center;
+        gap: var(--space-sm);
+        color: var(--color-muted);
       }
-      .enrollment-card {
-        background: var(--card-bg) !important;
-        border: 1px solid var(--card-border-subtle) !important;
-        border-radius: 18px !important;
-        overflow: hidden;
-        box-shadow: var(--card-shadow-elevated) !important;
-        transition:
-          transform 0.15s ease,
-          box-shadow 0.15s ease;
+      .empty-state-inner mat-icon {
+        font-size: 28px;
+        width: 28px;
+        height: 28px;
       }
-      .enrollment-card:hover {
-        box-shadow: var(--card-shadow-hover) !important;
+      .empty-state-inner h3 {
+        color: var(--color-ink);
+      }
+      .empty {
+        font-size: var(--text-sm);
+        max-width: 48ch;
+      }
+
+      .enrollment-block {
+        display: flex;
+        flex-direction: column;
       }
       .enrollment-header {
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        padding: 1.25rem 1.5rem;
-        background: var(--card-header-bg);
-        border-bottom: 1px solid var(--border-subtle);
+        justify-content: space-between;
+        gap: var(--space-md);
+        padding: var(--space-md) var(--space-lg);
+        background: var(--color-paper-3);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
+        flex-wrap: wrap;
       }
       .institution-info {
         display: flex;
         align-items: center;
-        gap: 1rem;
+        gap: var(--space-sm);
       }
-      .institution-avatar {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        background: var(--primary-soft-bg);
-        color: var(--primary-accent);
+      .inst-icon {
+        color: var(--color-cool);
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+      }
+      .institution-title-group {
         display: flex;
         align-items: center;
-        justify-content: center;
-      }
-      .institution-avatar mat-icon {
-        font-size: 24px;
-        width: 24px;
-        height: 24px;
+        gap: var(--space-sm);
+        flex-wrap: wrap;
       }
       .institution {
-        margin: 0 0 0.15rem;
-        font-size: 1.1rem;
-        font-weight: 700;
-        color: var(--text-main);
-      }
-      .enrollment-sub {
-        font-size: 0.8rem;
-        color: var(--success-color);
+        font-size: var(--text-title);
         font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: 0.25rem;
-      }
-      .enrollment-sub::before {
-        content: '';
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--success-color);
+        color: var(--color-ink);
       }
       .btn-disconnect {
-        border-color: var(--danger-outline-border) !important;
-        color: var(--danger-text) !important;
-        font-size: 0.85rem;
-        border-radius: 8px !important;
+        min-height: 36px;
+        border-color: var(--color-rule-2);
+        color: var(--color-bad);
       }
-      .btn-disconnect:hover {
-        background: var(--danger-banner-bg) !important;
-        border-color: var(--danger-banner-border) !important;
-      }
-      .enrollment-body {
-        padding: 0.5rem 1rem 1rem;
-      }
-      .accounts {
-        padding: 0;
-      }
-      .account {
-        border-radius: 10px;
-        margin-bottom: 0.25rem;
-      }
-      .acct-icon {
-        color: var(--text-subtle);
-      }
-      .name {
-        font-weight: 600;
-        color: var(--text-strong);
-        font-size: 0.95rem;
-      }
-      .meta {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        margin-top: 0.25rem;
-      }
-      .chip-digits {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 0.8rem;
-        background: var(--surface-muted);
-        padding: 0.15rem 0.5rem;
-        border-radius: 6px;
-        color: var(--text-secondary);
-      }
-      .chip-type {
-        font-size: 0.8rem;
-        text-transform: capitalize;
-        color: var(--text-muted);
-      }
+
       .loading-wrap {
-        padding: 1.5rem 1rem;
-        text-align: center;
+        padding: var(--space-md) var(--space-lg);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
       }
       .loading {
-        color: var(--text-muted);
-        font-size: 0.9rem;
-        margin: 0.75rem 0 0;
+        font-size: var(--text-sm);
+        color: var(--color-muted);
+      }
+      .accounts-rows {
+        display: grid;
+        gap: var(--rule-hair);
+        background: var(--color-rule);
+      }
+      .account-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-md);
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--color-paper-2);
+      }
+      .account-row-left {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        min-width: 0;
+      }
+      .acct-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: var(--color-cool);
+        flex-shrink: 0;
+      }
+      .name {
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-ink);
+      }
+      .account-row-meta {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        font-size: var(--text-xs);
+        color: var(--color-muted);
+      }
+      .chip-digits {
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: 4px;
+        background: var(--color-paper-3);
+        border: var(--rule-hair) solid var(--color-rule);
+        color: var(--color-ink-2);
+      }
+      .chip-type {
+        text-transform: capitalize;
       }
     `,
   ],

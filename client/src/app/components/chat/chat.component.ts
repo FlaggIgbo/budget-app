@@ -38,24 +38,21 @@ import { PostHogService } from '../../services/posthog.service';
   template: `
     <div class="chat-page">
       <header class="page-header">
-        <div class="header-icon">
-          <mat-icon>auto_awesome</mat-icon>
-        </div>
         <div class="header-text">
           <h1>AI Financial Assistant</h1>
           <p class="subtitle">
             Ask questions about your budget, spending categories, net worth, and stored bank
-            statements
+            statements.
           </p>
         </div>
       </header>
 
       <div class="prompts-section">
-        <span class="prompts-label">Suggested prompts:</span>
+        <span class="prompts-label">Suggested prompts</span>
         <div class="prompt-chips">
           @for (prompt of suggestedPrompts; track prompt) {
             <button class="prompt-chip" type="button" (click)="useSuggestedPrompt(prompt)">
-              <mat-icon class="chip-icon">help_outline</mat-icon>
+              <mat-icon class="chip-icon" aria-hidden="true">help_outline</mat-icon>
               <span>{{ prompt }}</span>
             </button>
           }
@@ -63,71 +60,64 @@ import { PostHogService } from '../../services/posthog.service';
       </div>
 
       @if (contextSummary(); as ctx) {
-        <mat-card appearance="outlined" class="context-card">
-          <div class="context-title">
-            <mat-icon>analytics</mat-icon>
-            <span>Live Financial Context</span>
+        <section class="panels context-panel" aria-label="Live financial context">
+          <div class="context-cell">
+            <span class="metric-label">Net worth</span>
+            <span class="metric-val measured">{{ ctx.netWorth | currency }}</span>
           </div>
-          <div class="context-metrics">
-            <div class="metric-pill">
-              <span class="metric-label">Net Worth</span>
-              <span class="metric-val">{{ ctx.netWorth | currency }}</span>
-            </div>
-            <div class="metric-pill">
-              <span class="metric-label">Income</span>
-              <span class="metric-val pos">{{ ctx.thisMonthIncome | currency }}</span>
-            </div>
-            <div class="metric-pill">
-              <span class="metric-label">Expenses</span>
-              <span class="metric-val neg">{{ ctx.thisMonthExpenses | currency }}</span>
-            </div>
-            <div class="metric-pill">
-              <span class="metric-label">Top Category</span>
-              <span class="metric-val">{{ ctx.topCategory }}</span>
-            </div>
-            <div class="metric-pill">
-              <span class="metric-label">Statements ({{ ctx.storageProvider | uppercase }})</span>
-              <span class="metric-val">{{ ctx.statementsCount }} files</span>
-            </div>
+          <div class="context-cell">
+            <span class="metric-label">Income</span>
+            <span class="metric-val measured pos">{{ ctx.thisMonthIncome | currency }}</span>
           </div>
-        </mat-card>
+          <div class="context-cell">
+            <span class="metric-label">Expenses</span>
+            <span class="metric-val measured neg">{{ ctx.thisMonthExpenses | currency }}</span>
+          </div>
+          <div class="context-cell">
+            <span class="metric-label">Top category</span>
+            <span class="metric-val">{{ ctx.topCategory }}</span>
+          </div>
+          <div class="context-cell">
+            <span class="metric-label">Statements ({{ ctx.storageProvider | uppercase }})</span>
+            <span class="metric-val measured">{{ ctx.statementsCount }} files</span>
+          </div>
+        </section>
       }
 
-      <mat-card appearance="outlined" class="chat-card">
+      <section class="panels chat-panel" aria-label="Conversation">
         <div class="messages-container">
-          <div class="messages-list">
-            @for (msg of messages(); track msg.timestamp + msg.role) {
-              <div
-                class="message-bubble"
-                [class.user]="msg.role === 'user'"
-                [class.assistant]="msg.role === 'assistant'"
-              >
-                <div class="message-role">
-                  <div class="role-avatar" [class.user-avatar]="msg.role === 'user'">
-                    <mat-icon>{{ msg.role === 'user' ? 'person' : 'smart_toy' }}</mat-icon>
-                  </div>
-                  <span class="role-name">{{
-                    msg.role === 'user' ? 'You' : 'Financial Assistant'
-                  }}</span>
-                </div>
-                <p class="message-text">{{ msg.content }}</p>
+          @for (msg of messages(); track msg.timestamp + msg.role) {
+            <div
+              class="message-row"
+              [class.user]="msg.role === 'user'"
+              [class.assistant]="msg.role === 'assistant'"
+            >
+              <div class="message-role">
+                <mat-icon
+                  class="role-icon"
+                  [class.user-icon]="msg.role === 'user'"
+                  aria-hidden="true"
+                >
+                  {{ msg.role === 'user' ? 'person' : 'smart_toy' }}
+                </mat-icon>
+                <span class="role-name">{{
+                  msg.role === 'user' ? 'You' : 'Financial Assistant'
+                }}</span>
               </div>
-            }
-          </div>
+              <p class="message-text">{{ msg.content }}</p>
+            </div>
+          }
 
           @if (loading()) {
             <div class="thinking-state">
               <mat-progress-bar mode="indeterminate" class="chat-progress"></mat-progress-bar>
-              <span class="thinking-label">
-                <mat-icon class="pulse-icon">auto_awesome</mat-icon>
-                Analyzing financial context…
-              </span>
+              <span class="thinking-label">Analyzing financial context…</span>
             </div>
           }
 
           @if (error(); as err) {
-            <div class="error-banner">
-              <mat-icon>error_outline</mat-icon>
+            <div class="error-banner" role="alert">
+              <mat-icon aria-hidden="true">error_outline</mat-icon>
               <span>{{ err }}</span>
             </div>
           }
@@ -157,347 +147,201 @@ import { PostHogService } from '../../services/posthog.service';
             </button>
           </form>
         </div>
-      </mat-card>
+      </section>
     </div>
   `,
   styles: [
     `
-      .top-toolbar {
-        background: var(--toolbar-bg);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--toolbar-border);
-        position: sticky;
-        top: 0;
-        z-index: 100;
-        height: 64px;
-      }
-      .toolbar-inner {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 0 1rem;
-      }
-      .back-link {
-        font-weight: 500;
-        color: var(--text-secondary) !important;
-        display: flex;
-        align-items: center;
-        gap: 0.35rem;
-      }
-      .header-actions {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-      }
-      .nav-link {
-        color: var(--text-secondary) !important;
-        font-weight: 500;
-      }
-      .btn-logout {
-        border-color: var(--btn-outline-border) !important;
-        color: var(--text-secondary) !important;
-        font-size: 0.875rem;
-      }
-      .btn-logout:hover {
-        background: var(--surface-muted) !important;
-        color: var(--text-main) !important;
-      }
       .chat-page {
-        padding: 2.5rem 1.25rem 4rem;
-        max-width: 820px;
+        padding: var(--space-lg) var(--space-md) var(--space-2xl);
+        max-width: var(--container);
+        width: 100%;
+        min-width: 0;
         margin: 0 auto;
-      }
-      .page-header {
         display: flex;
-        align-items: flex-start;
-        gap: 1.25rem;
-        margin-bottom: 1.75rem;
+        flex-direction: column;
+        gap: var(--space-lg);
       }
-      .header-icon {
-        width: 52px;
-        height: 52px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-        flex-shrink: 0;
+      @media (min-width: 641px) {
+        .chat-page {
+          padding: var(--space-xl) var(--gutter) var(--space-2xl);
+        }
       }
-      .header-icon mat-icon {
-        font-size: 28px;
-        width: 28px;
-        height: 28px;
-      }
+
       .header-text h1 {
-        margin: 0 0 0.35rem;
-        font-size: 1.85rem;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        color: var(--text-main);
+        font-size: var(--text-display);
+        font-weight: var(--display-weight);
+        letter-spacing: var(--tracking-display);
+        color: var(--color-ink);
+        margin: 0;
       }
       .subtitle {
-        color: var(--text-muted);
-        margin: 0;
-        font-size: 0.95rem;
-        line-height: 1.5;
+        margin-top: var(--space-2xs);
+        font-size: var(--text-sm);
+        color: var(--color-muted);
+        max-width: 60ch;
       }
+
       .prompts-section {
-        margin-bottom: 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
       }
       .prompts-label {
-        display: block;
-        font-size: 0.8rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--text-muted);
-        margin-bottom: 0.5rem;
+        font-size: var(--text-xs);
+        font-weight: 500;
+        color: var(--color-muted);
       }
       .prompt-chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
+        gap: var(--space-xs);
       }
       .prompt-chip {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.45rem 0.85rem;
-        border-radius: 20px;
-        background: var(--card-bg);
-        border: 1px solid var(--border-muted);
-        color: var(--text-body);
-        font-size: 0.85rem;
-        font-weight: 500;
+        gap: var(--space-xs);
+        min-height: 36px;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-pill);
+        border: var(--rule-hair) solid var(--color-rule-2);
+        background: var(--color-paper-2);
+        color: var(--color-ink-2);
+        font-size: var(--text-sm);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition:
+          background-color var(--dur-micro) var(--ease-out),
+          border-color var(--dur-micro) var(--ease-out),
+          color var(--dur-micro) var(--ease-out);
       }
       .prompt-chip:hover {
-        background: var(--primary-soft-bg);
-        border-color: var(--primary-hover-border);
-        color: var(--primary-text);
-        transform: translateY(-1px);
+        background: var(--color-paper-3);
+        border-color: var(--color-cool);
+        color: var(--color-ink);
       }
       .chip-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
-        color: var(--text-muted);
+        color: var(--color-cool);
       }
-      .prompt-chip:hover .chip-icon {
-        color: var(--primary-accent);
+
+      /* Live Financial Context Strip */
+      .context-panel {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
       }
-      .context-card {
-        margin-bottom: 1.5rem;
-        background: var(--surface-subtle) !important;
-        border: 1px solid var(--card-border) !important;
-        border-radius: 16px !important;
-        padding: 1rem 1.25rem;
+      @media (max-width: 900px) {
+        .context-panel {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
       }
-      .context-title {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-size: 0.8rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--text-secondary);
-        margin-bottom: 0.75rem;
-      }
-      .context-title mat-icon {
-        font-size: 16px;
-        width: 16px;
-        height: 16px;
-        color: var(--primary-accent);
-      }
-      .context-metrics {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-      }
-      .metric-pill {
+      .context-cell {
+        padding: var(--space-sm) var(--space-md);
         display: flex;
         flex-direction: column;
-        gap: 0.15rem;
-        padding: 0.4rem 0.75rem;
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 10px;
+        gap: var(--space-3xs);
+        min-width: 0;
       }
       .metric-label {
-        font-size: 0.75rem;
-        color: var(--text-muted);
-        font-weight: 500;
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .metric-val {
-        font-size: 0.95rem;
-        font-weight: 700;
-        color: var(--text-main);
-        font-variant-numeric: tabular-nums;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .metric-val.pos {
-        color: var(--success-text);
+        color: var(--color-ok);
       }
       .metric-val.neg {
-        color: var(--danger-rose);
+        color: var(--color-bad);
       }
-      .chat-card {
-        background: var(--card-bg) !important;
-        border: 1px solid var(--card-border-subtle) !important;
-        border-radius: 20px !important;
-        box-shadow: var(--card-shadow-elevated) !important;
-        overflow: hidden;
-      }
+
+      /* Conversation Panel */
       .messages-container {
-        padding: 1.5rem;
+        display: grid;
+        gap: var(--rule-hair);
+        background: var(--color-rule);
       }
-      .messages-list {
+      .message-row {
+        padding: var(--space-md) var(--space-lg);
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
-        min-height: 280px;
-        max-height: 520px;
-        overflow-y: auto;
-        padding-right: 0.5rem;
+        gap: var(--space-xs);
+        background: var(--color-paper-2);
       }
-      .message-bubble {
-        padding: 1rem 1.25rem;
-        border-radius: 16px;
-        max-width: 85%;
-        box-shadow: var(--card-shadow);
-      }
-      .message-bubble.assistant {
-        background: var(--surface-subtle);
-        border: 1px solid var(--card-border);
-        color: var(--text-main);
-        align-self: flex-start;
-      }
-      .message-bubble.user {
-        background: var(--chat-user-bg);
-        color: #ffffff;
-        align-self: flex-end;
+      .message-row.user {
+        background: var(--color-paper-3);
       }
       .message-role {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        margin-bottom: 0.5rem;
+        gap: var(--space-xs);
       }
-      .role-avatar {
-        width: 24px;
-        height: 24px;
-        border-radius: 6px;
-        background: var(--primary-soft-bg);
-        color: var(--primary-accent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .role-avatar mat-icon {
+      .role-icon {
         font-size: 16px;
         width: 16px;
         height: 16px;
+        color: var(--color-cool);
       }
-      .role-avatar.user-avatar {
-        background: rgba(255, 255, 255, 0.15);
-        color: #93c5fd;
+      .role-icon.user-icon {
+        color: var(--color-accent);
       }
       .role-name {
-        font-size: 0.8rem;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-        color: var(--text-muted);
-      }
-      .message-bubble.user .role-name {
-        color: #cbd5e1;
+        font-size: var(--text-xs);
+        font-weight: 500;
+        color: var(--color-muted);
       }
       .message-text {
-        margin: 0;
-        font-size: 0.95rem;
+        font-size: var(--text-sm);
         line-height: 1.6;
-        white-space: pre-wrap;
+        color: var(--color-ink);
+        max-width: 65ch;
       }
+
       .thinking-state {
-        margin-top: 1rem;
-        padding: 0.75rem 1rem;
-        background: var(--surface-subtle);
-        border-radius: 12px;
-        border: 1px solid var(--card-border);
-      }
-      .chat-progress {
-        margin-bottom: 0.5rem;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--color-paper-2);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
       }
       .thinking-label {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-size: 0.825rem;
-        font-weight: 500;
-        color: var(--primary-accent);
-      }
-      .pulse-icon {
-        font-size: 16px;
-        width: 16px;
-        height: 16px;
-        animation: pulse 1.5s infinite;
-      }
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-          transform: scale(1);
-        }
-        50% {
-          opacity: 0.5;
-          transform: scale(0.9);
-        }
+        font-size: var(--text-xs);
+        color: var(--color-muted);
       }
       .error-banner {
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--color-bad-soft);
+        color: var(--color-bad);
         display: flex;
         align-items: center;
-        gap: 0.75rem;
-        padding: 0.85rem 1.15rem;
-        border-radius: 12px;
-        margin-top: 1rem;
-        font-size: 0.9rem;
-        background: var(--danger-banner-bg);
-        border: 1px solid var(--danger-banner-border);
-        color: var(--danger-strong);
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
       }
+
       .chat-footer {
-        padding: 1.25rem 1.5rem;
-        background: var(--card-header-bg);
-        border-top: 1px solid var(--border-subtle);
+        padding: var(--space-md) var(--space-lg);
+        background: var(--color-paper-2);
       }
       .chat-form {
         display: flex;
-        gap: 0.75rem;
         align-items: center;
+        gap: var(--space-sm);
       }
       .question-field {
         flex: 1;
+        min-width: 0;
       }
       .btn-send {
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-        color: #ffffff !important;
-        font-weight: 600;
-        height: 52px !important;
-        padding: 0 1.5rem !important;
-        border-radius: 12px !important;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
-      }
-      .btn-send:hover:not([disabled]) {
-        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
+        min-height: 40px;
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
+        font-weight: 500;
       }
     `,
   ],

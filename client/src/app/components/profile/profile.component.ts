@@ -45,9 +45,6 @@ export type Profile = UserProfile;
     <div class="profile">
       <div class="profile-header-bar">
         <header class="page-header">
-          <div class="header-icon">
-            <mat-icon>person</mat-icon>
-          </div>
           <div class="header-text">
             <h1>Profile</h1>
             <p class="subtitle">
@@ -64,9 +61,7 @@ export type Profile = UserProfile;
       @if (profile(); as p) {
         <mat-card appearance="outlined" class="profile-card">
           <div class="profile-card-header">
-            <div class="user-avatar-large">
-              <mat-icon>person</mat-icon>
-            </div>
+            <mat-icon class="user-icon-inline" aria-hidden="true">person</mat-icon>
             <div class="user-meta">
               <h2>{{ p.firstName }} {{ p.lastName }}</h2>
               <span class="user-status-pill">Active Session</span>

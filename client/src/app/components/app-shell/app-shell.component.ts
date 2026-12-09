@@ -26,9 +26,7 @@ import { ThemeService } from '../../services/theme.service';
       <mat-toolbar class="shell-toolbar">
         <div class="shell-toolbar-inner">
           <a routerLink="/dashboard" class="shell-brand" aria-label="Budget App Home">
-            <div class="shell-brand-icon">
-              <mat-icon>account_balance_wallet</mat-icon>
-            </div>
+            <mat-icon class="shell-brand-mark" aria-hidden="true">account_balance_wallet</mat-icon>
             <span class="shell-brand-name">Budget App</span>
           </a>
 
@@ -147,12 +145,12 @@ import { ThemeService } from '../../services/theme.service';
         background: var(--toolbar-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid var(--mat-sys-outline-variant);
+        border-bottom: var(--rule-hair) solid var(--color-rule);
         box-shadow: none;
         position: sticky;
         top: 0;
-        z-index: 100;
-        height: 64px;
+        z-index: var(--z-sticky-nav);
+        height: 56px;
         padding: 0;
       }
 
@@ -160,69 +158,60 @@ import { ThemeService } from '../../services/theme.service';
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: var(--space-md);
         width: 100%;
-        max-width: 1040px;
+        max-width: var(--container);
         margin: 0 auto;
-        padding: 0 24px;
+        padding: 0 var(--gutter);
       }
 
       .shell-brand {
         display: inline-flex;
         align-items: center;
-        gap: 10px;
+        gap: var(--space-xs);
         text-decoration: none;
-        color: var(--mat-sys-on-surface);
+        color: var(--color-ink);
         flex-shrink: 0;
       }
 
-      .shell-brand-icon {
-        width: 34px;
-        height: 34px;
-        border-radius: 10px;
-        background: var(--mat-sys-primary);
-        color: var(--mat-sys-on-primary);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .shell-brand-icon mat-icon {
-        font-size: 19px;
-        width: 19px;
-        height: 19px;
+      .shell-brand-mark {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+        color: var(--color-accent);
       }
 
       .shell-brand-name {
-        font-size: 1.125rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-family: var(--font-display);
+        font-size: var(--text-lg);
+        font-weight: 500;
+        letter-spacing: var(--tracking-display);
       }
 
       .shell-desktop-nav {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: var(--space-2xs);
       }
 
       .shell-utilities {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-xs);
         flex-shrink: 0;
       }
 
       .btn-theme-toggle {
         width: 44px;
         height: 44px;
-        color: var(--mat-sys-on-surface-variant);
+        color: var(--color-muted);
       }
 
       .btn-install-app {
-        min-height: 40px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        color: var(--mat-sys-primary);
+        min-height: 36px;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        color: var(--color-accent);
       }
 
       .shell-main {
@@ -258,12 +247,13 @@ import { ThemeService } from '../../services/theme.service';
           bottom: 0;
           left: 0;
           right: 0;
-          z-index: 100;
+          z-index: var(--z-sticky-nav);
           background: var(--toolbar-bg);
           backdrop-filter: blur(14px);
           -webkit-backdrop-filter: blur(14px);
-          border-top: 1px solid var(--mat-sys-outline-variant);
-          padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+          border-top: var(--rule-hair) solid var(--color-rule);
+          padding: var(--space-2xs) var(--space-xs)
+            calc(var(--space-2xs) + env(safe-area-inset-bottom, 0px));
         }
 
         .bottom-tab {
@@ -271,11 +261,11 @@ import { ThemeService } from '../../services/theme.service';
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 3px;
+          gap: var(--space-3xs);
           min-height: 48px;
           text-decoration: none;
-          color: var(--mat-sys-on-surface-variant);
-          font-size: 0.72rem;
+          color: var(--color-muted);
+          font-size: var(--text-xs);
           font-weight: 500;
           -webkit-tap-highlight-color: transparent;
         }
@@ -284,12 +274,12 @@ import { ThemeService } from '../../services/theme.service';
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 48px;
+          width: 44px;
           height: 28px;
-          border-radius: 999px;
+          border-radius: var(--radius-pill);
           transition:
-            background-color 0.15s ease,
-            color 0.15s ease;
+            background-color var(--dur-micro) var(--ease-out),
+            color var(--dur-micro) var(--ease-out);
         }
 
         .bottom-tab-pill mat-icon {
@@ -299,13 +289,13 @@ import { ThemeService } from '../../services/theme.service';
         }
 
         .bottom-tab--active {
-          color: var(--mat-sys-primary);
-          font-weight: 600;
+          color: var(--color-cool);
+          font-weight: 500;
         }
 
         .bottom-tab--active .bottom-tab-pill {
-          background-color: var(--mat-sys-primary-container);
-          color: var(--mat-sys-on-primary-container);
+          background-color: var(--color-cool-soft);
+          color: var(--color-cool);
         }
       }
     `,

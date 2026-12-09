@@ -35,12 +35,16 @@ import {
   template: `
     <div class="login">
       <div class="login-container">
-        <div class="brand-badge">
-          <mat-icon>{{ step() === 'passkey' ? 'fingerprint' : 'account_balance_wallet' }}</mat-icon>
-        </div>
         <mat-card appearance="outlined" class="card">
           <mat-card-header class="login-header">
-            <mat-card-title><h1>Budget App</h1></mat-card-title>
+            <mat-card-title>
+              <h1 class="auth-title">
+                <mat-icon class="auth-icon" aria-hidden="true">{{
+                  step() === 'passkey' ? 'fingerprint' : 'account_balance_wallet'
+                }}</mat-icon>
+                Budget App
+              </h1>
+            </mat-card-title>
             <mat-card-subtitle class="subtitle">
               @if (step() === 'phone') {
                 Sign in with your phone number
@@ -200,196 +204,130 @@ import {
   styles: [
     `
       .login {
-        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 1.5rem;
-        background: var(--auth-bg);
+        padding: var(--space-lg);
+        background: var(--color-paper);
       }
       .login-container {
         width: 100%;
         max-width: 440px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-      }
-      .brand-badge {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: -28px;
-        z-index: 2;
-        box-shadow: 0 10px 20px -5px rgba(37, 99, 235, 0.4);
-      }
-      .brand-badge mat-icon {
-        font-size: 28px;
-        width: 28px;
-        height: 28px;
       }
       .card {
         width: 100%;
-        padding: 2.25rem 1.75rem 1.75rem;
-        border-radius: 20px !important;
-        box-shadow: var(--auth-card-shadow) !important;
-        background: var(--card-bg) !important;
-        border: 1px solid var(--card-border-subtle) !important;
+        padding: var(--space-lg);
+        border-radius: var(--radius-card);
+        border: var(--rule-hair) solid var(--color-rule);
+        background: var(--color-paper-2);
       }
       .login-header {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        margin-bottom: 1.5rem;
+        padding: 0 0 var(--space-md);
       }
-      h1 {
+      .auth-title {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+        font-size: var(--text-display);
+        font-weight: var(--display-weight);
+        letter-spacing: var(--tracking-display);
+        color: var(--color-ink);
         margin: 0;
-        font-size: 1.75rem;
-        font-weight: 700;
-        color: var(--text-main);
-        letter-spacing: -0.02em;
+      }
+      .auth-icon {
+        color: var(--color-accent);
+        font-size: 24px;
+        width: 24px;
+        height: 24px;
       }
       .subtitle {
-        margin-top: 0.35rem;
-        color: var(--text-muted);
-        font-size: 0.925rem;
+        margin-top: var(--space-2xs);
+        font-size: var(--text-sm);
+        color: var(--color-muted);
       }
       .sandbox-banner {
-        background: var(--info-banner-bg);
-        border: 1px solid var(--info-banner-border);
-        border-radius: 14px;
-        padding: 0.85rem 1rem;
-        margin-bottom: 1.5rem;
+        padding: var(--space-sm) var(--space-md);
+        margin-bottom: var(--space-md);
+        border-radius: var(--radius-pill);
+        background: var(--color-cool-soft);
+        border: var(--rule-hair) solid var(--primary-tint-border);
+        color: var(--color-ink);
+        font-size: var(--text-xs);
       }
       .sandbox-header {
         display: flex;
         align-items: center;
-        gap: 0.45rem;
-        color: var(--info-banner-text);
-        font-size: 0.85rem;
-        font-weight: 600;
-        margin-bottom: 0.5rem;
+        gap: var(--space-xs);
+        margin-bottom: var(--space-2xs);
       }
       .sandbox-header mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-        color: var(--primary-accent);
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+        color: var(--color-cool);
       }
       .dev-badge {
         margin-left: auto;
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--primary-text);
-        background: var(--info-badge-bg);
-        padding: 0.15rem 0.5rem;
-        border-radius: 9999px;
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: 4px;
+        border: var(--rule-hair) solid var(--primary-tint-border);
+        color: var(--color-cool);
+        font-size: var(--text-xs);
+        font-weight: 500;
       }
       .sandbox-note {
-        margin: 0 0 0.6rem;
-        font-size: 0.8rem;
-        color: var(--text-secondary);
-        line-height: 1.4;
+        color: var(--color-ink-2);
+        margin-bottom: var(--space-xs);
       }
       .sandbox-creds {
         display: flex;
-        gap: 0.75rem;
         flex-wrap: wrap;
+        gap: var(--space-sm);
       }
       .cred-chip {
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        font-size: 0.825rem;
+        gap: var(--space-2xs);
       }
-      .cred-label {
-        color: var(--text-muted);
-      }
-      .sandbox-banner code {
-        background: var(--card-bg);
-        border: 1px solid var(--btn-outline-border);
-        padding: 0.2rem 0.5rem;
-        border-radius: 6px;
-        font-size: 0.85em;
-        font-weight: 600;
-        color: var(--text-main);
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      .cred-chip code {
+        font-family: var(--font-outlier);
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: 4px;
+        background: var(--color-paper-3);
+        border: var(--rule-hair) solid var(--color-rule);
       }
       .form {
         display: flex;
         flex-direction: column;
-        gap: 0.75rem;
-      }
-      mat-form-field {
-        width: 100%;
+        gap: var(--space-md);
       }
       .btn {
-        height: 48px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-        color: #ffffff !important;
-        font-size: 0.95rem;
-        font-weight: 600 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.5rem;
-      }
-      .btn:hover:not([disabled]) {
-        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
-        transform: translateY(-1px);
+        min-height: 40px;
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
+        font-weight: 500;
       }
       .btn-secondary {
-        height: 44px;
-        border-radius: 12px !important;
-        border-color: var(--border-muted) !important;
-        color: var(--text-body) !important;
-        font-weight: 600 !important;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
+        min-height: 40px;
+        border-color: var(--color-rule-2);
+        color: var(--color-ink);
       }
       .btn-link {
-        color: var(--text-secondary) !important;
-        font-weight: 500;
-        font-size: 0.9rem;
-        margin-top: 0.25rem;
-      }
-      .btn-link mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-        margin-right: 0.25rem;
+        min-height: 36px;
+        color: var(--color-muted);
       }
       .error-banner {
+        margin-top: var(--space-md);
+        padding: var(--space-sm) var(--space-md);
+        border-radius: var(--radius-pill);
+        background: var(--color-bad-soft);
+        border: var(--rule-hair) solid var(--color-expense-border);
+        color: var(--color-bad);
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        background: var(--danger-bg);
-        border: 1px solid var(--danger-banner-border);
-        padding: 0.75rem 1rem;
-        border-radius: 12px;
-        margin-top: 1rem;
-        color: var(--danger-text);
-      }
-      .error-banner mat-icon {
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-      }
-      .error {
-        font-size: 0.875rem;
-        font-weight: 500;
-        margin: 0;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
       }
     `,
   ],

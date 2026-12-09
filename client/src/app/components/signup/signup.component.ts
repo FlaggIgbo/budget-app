@@ -36,9 +36,6 @@ export const PASSKEY_SERVER_ERROR_WARNING =
   template: `
     <div class="signup">
       <div class="signup-container">
-        <div class="brand-badge">
-          <mat-icon>{{ step() === 'passkey' ? 'fingerprint' : 'person_add' }}</mat-icon>
-        </div>
         <mat-card appearance="outlined" class="card">
           <mat-card-header class="signup-header">
             <mat-card-title>
@@ -267,248 +264,117 @@ export const PASSKEY_SERVER_ERROR_WARNING =
   styles: [
     `
       .signup {
-        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 1.5rem;
-        background: var(--auth-bg);
+        padding: var(--space-lg);
+        background: var(--color-paper);
       }
       .signup-container {
         width: 100%;
         max-width: 480px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-      }
-      .brand-badge {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: -28px;
-        z-index: 2;
-        box-shadow: 0 10px 20px -5px rgba(37, 99, 235, 0.4);
-      }
-      .brand-badge mat-icon {
-        font-size: 28px;
-        width: 28px;
-        height: 28px;
       }
       .card {
         width: 100%;
-        padding: 2.25rem 1.75rem 1.75rem;
-        border-radius: 20px !important;
-        box-shadow: var(--auth-card-shadow) !important;
-        background: var(--card-bg) !important;
-        border: 1px solid var(--card-border-subtle) !important;
+        padding: var(--space-lg);
+        border-radius: var(--radius-card);
+        border: var(--rule-hair) solid var(--color-rule);
+        background: var(--color-paper-2);
       }
       .signup-header {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        margin-bottom: 1.5rem;
+        padding: 0 0 var(--space-md);
       }
-      h1 {
+      .signup-header h1 {
+        font-size: var(--text-display);
+        font-weight: var(--display-weight);
+        letter-spacing: var(--tracking-display);
+        color: var(--color-ink);
         margin: 0;
-        font-size: 1.65rem;
-        font-weight: 700;
-        color: var(--text-main);
-        letter-spacing: -0.02em;
       }
       .subtitle {
-        margin-top: 0.35rem;
-        color: var(--text-muted);
-        font-size: 0.925rem;
+        margin-top: var(--space-2xs);
+        font-size: var(--text-sm);
+        color: var(--color-muted);
       }
-      .verified-phone-banner {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        background: var(--success-banner-bg);
-        border: 1px solid var(--success-banner-border);
-        color: var(--success-strong);
-        border-radius: 12px;
-        padding: 0.65rem 1rem;
-        font-size: 0.875rem;
-        margin-bottom: 1rem;
-      }
-      .verified-phone-banner mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-      }
+      .verified-phone-banner,
       .sandbox-banner {
         display: flex;
         align-items: center;
-        justify-content: center;
-        gap: 0.45rem;
-        background: var(--info-banner-bg);
-        border: 1px solid var(--info-banner-border);
-        border-radius: 12px;
-        padding: 0.6rem 0.9rem;
-        margin-bottom: 1.25rem;
-        font-size: 0.825rem;
-        color: var(--info-banner-text);
+        gap: var(--space-xs);
+        padding: var(--space-xs) var(--space-sm);
+        margin-bottom: var(--space-md);
+        border-radius: var(--radius-pill);
+        font-size: var(--text-xs);
       }
-      .sandbox-banner mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-        color: var(--primary-accent);
+      .verified-phone-banner {
+        background: var(--color-ok-soft);
+        border: var(--rule-hair) solid var(--color-income-border);
+        color: var(--color-ok);
+      }
+      .sandbox-banner {
+        background: var(--color-cool-soft);
+        border: var(--rule-hair) solid var(--primary-tint-border);
+        color: var(--color-cool);
       }
       .sandbox-banner code {
-        background: var(--card-bg);
-        border: 1px solid var(--btn-outline-border);
-        padding: 0.15rem 0.45rem;
-        border-radius: 6px;
-        font-weight: 600;
-        color: var(--text-main);
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-family: var(--font-outlier);
+        padding: var(--space-3xs) var(--space-xs);
+        border-radius: 4px;
+        background: var(--color-paper-3);
+        color: var(--color-ink);
       }
-      .form,
-      .passkey-step {
+      .form {
         display: flex;
         flex-direction: column;
-        gap: 0.85rem;
-      }
-      .passkey-info-box {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-        gap: 0.75rem;
-        padding: 1.15rem 1rem;
-        background: var(--surface-subtle);
-        border: 1px solid var(--card-border);
-        border-radius: 14px;
-      }
-      .passkey-icon-circle {
-        width: 48px;
-        height: 48px;
-        border-radius: 50%;
-        background: var(--primary-soft-bg);
-        color: var(--primary-accent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .passkey-icon-circle mat-icon {
-        font-size: 24px;
-        width: 24px;
-        height: 24px;
-      }
-      .passkey-description {
-        margin: 0;
-        font-size: 0.9rem;
-        color: var(--text-secondary);
-        line-height: 1.5;
-      }
-      .warning-banner {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.6rem;
-        background: var(--warning-bg);
-        border: 1px solid var(--warning-border);
-        padding: 0.85rem 1rem;
-        border-radius: 12px;
-        color: var(--warning-text);
-        font-size: 0.875rem;
-        line-height: 1.45;
-      }
-      .warning-banner mat-icon {
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-        color: var(--warning-icon);
-        flex-shrink: 0;
-        margin-top: 1px;
+        gap: var(--space-md);
       }
       .name-row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.75rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-sm);
       }
       @media (max-width: 520px) {
         .name-row {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
       }
-      mat-form-field {
-        width: 100%;
-      }
-      .otp-input {
-        letter-spacing: 0.25em;
-        font-weight: 600;
-        font-size: 1.1rem;
-      }
       .btn {
-        height: 48px;
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-        color: #ffffff !important;
-        font-size: 0.95rem;
-        font-weight: 600 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.5rem;
-      }
-      .btn:hover:not([disabled]) {
-        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
-        transform: translateY(-1px);
-      }
-      .btn-skip-passkey {
-        height: 44px;
-        border-radius: 12px !important;
-        border-color: var(--border-muted) !important;
-        color: var(--text-secondary) !important;
-        font-weight: 600 !important;
-      }
-      .secondary-actions {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.5rem;
-        margin-top: 0.25rem;
-      }
-      .btn-link {
-        color: var(--text-secondary) !important;
+        min-height: 40px;
+        background: var(--color-accent);
+        color: var(--color-accent-ink);
         font-weight: 500;
-        font-size: 0.9rem;
       }
-      .btn-link mat-icon {
-        font-size: 18px;
-        width: 18px;
-        height: 18px;
-        margin-right: 0.25rem;
+      .btn-link,
+      .btn-skip-passkey {
+        min-height: 36px;
+        color: var(--color-muted);
+      }
+      .passkey-step {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+      }
+      .passkey-benefits {
+        margin: 0;
+        padding-left: var(--space-lg);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+        color: var(--color-ink-2);
       }
       .error-banner {
+        margin-top: var(--space-md);
+        padding: var(--space-sm) var(--space-md);
+        border-radius: var(--radius-pill);
+        background: var(--color-bad-soft);
+        border: var(--rule-hair) solid var(--color-expense-border);
+        color: var(--color-bad);
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        background: var(--danger-bg);
-        border: 1px solid var(--danger-banner-border);
-        padding: 0.75rem 1rem;
-        border-radius: 12px;
-        margin-top: 1rem;
-        color: var(--danger-text);
-      }
-      .error-banner mat-icon {
-        font-size: 20px;
-        width: 20px;
-        height: 20px;
-      }
-      .error {
-        font-size: 0.875rem;
-        font-weight: 500;
-        margin: 0;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
       }
     `,
   ],
