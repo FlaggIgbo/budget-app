@@ -5,9 +5,12 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  deployment_status:
+  workflow_dispatch:
 
 jobs:
   test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     services:
@@ -106,6 +109,61 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-e2e-recordings
+          path: recordings/*.webm
+          retention-days: 7
+          if-no-files-found: ignore
+
+  remote-e2e:
+    name: Remote Preview E2E
+    if: >-
+      (github.event_name == 'deployment_status' &&
+       github.event.deployment_status.state == 'success' &&
+       github.event.deployment_status.environment == 'Preview') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install root deps
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Warm up Render dev API (/api/health)
+        run: |
+          for i in $(seq 1 18); do
+            if curl -fsS "https://budget-app-api-dev.onrender.com/api/health"; then
+              echo "Render dev API is warm"
+              exit 0
+            fi
+            echo "Waiting for Render dev API cold start ($i/18)..."
+            sleep 5
+          done
+          echo "Render dev API did not become healthy in time"
+          exit 1
+
+      - name: Run Playwright E2E against Vercel Preview + Render Dev
+        env:
+          CI: 'true'
+          HEADLESS: 'true'
+          DOWNLOADS_DIR: /tmp/playwright-recordings
+          TARGET_URL: ${{ github.event.deployment_status.target_url || 'https://budget-app-flagg.vercel.app' }}
+          API_URL: https://budget-app-api-dev.onrender.com
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: npm run test:e2e
+
+      - name: Upload remote Playwright E2E recording on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-playwright-e2e-recordings
           path: recordings/*.webm
           retention-days: 7
           if-no-files-found: ignore
