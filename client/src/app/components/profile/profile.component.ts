@@ -1,7 +1,6 @@
 import { Component, OnDestroy, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatCardModule } from '@angular/material/card';
@@ -31,7 +30,6 @@ export type Profile = UserProfile;
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink,
     MatToolbarModule,
     MatCardModule,
     MatButtonModule,
@@ -44,37 +42,24 @@ export type Profile = UserProfile;
     UsPhoneValidatorDirective,
   ],
   template: `
-    <mat-toolbar class="top-toolbar">
-      <div class="toolbar-inner">
-        <a mat-button routerLink="/dashboard" class="back-link">
-          <mat-icon>arrow_back</mat-icon>
-          Dashboard
-        </a>
-        <div class="header-actions">
-          <a mat-button routerLink="/accounts" class="nav-link">
-            <mat-icon>account_balance</mat-icon>
-            Accounts
-          </a>
-          <button mat-stroked-button class="btn-logout" (click)="logout()">
-            <mat-icon>logout</mat-icon>
-            Log out
-          </button>
-        </div>
-      </div>
-    </mat-toolbar>
-
     <div class="profile">
-      <header class="page-header">
-        <div class="header-icon">
-          <mat-icon>person</mat-icon>
-        </div>
-        <div class="header-text">
-          <h1>Profile</h1>
-          <p class="subtitle">
-            View your account details and update your verified phone number or email address
-          </p>
-        </div>
-      </header>
+      <div class="profile-header-bar">
+        <header class="page-header">
+          <div class="header-icon">
+            <mat-icon>person</mat-icon>
+          </div>
+          <div class="header-text">
+            <h1>Profile</h1>
+            <p class="subtitle">
+              View your account details and update your verified phone number or email address
+            </p>
+          </div>
+        </header>
+        <button mat-stroked-button type="button" class="btn-logout" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+          Log out
+        </button>
+      </div>
 
       @if (profile(); as p) {
         <mat-card appearance="outlined" class="profile-card">
@@ -565,6 +550,13 @@ export type Profile = UserProfile;
         padding: 2.5rem 1.25rem 4rem;
         max-width: 680px;
         margin: 0 auto;
+      }
+      .profile-header-bar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
       }
       .page-header {
         display: flex;

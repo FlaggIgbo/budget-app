@@ -8,6 +8,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { ConfirmDisconnectDialogComponent } from './confirm-disconnect-dialog.component';
 import {
   BankService,
   BankEnrollment,
@@ -31,28 +33,16 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
     MatIconModule,
     MatListModule,
     MatProgressBarModule,
+    MatDialogModule,
   ],
   template: `
-    <mat-toolbar class="top-toolbar">
-      <div class="toolbar-inner">
+    <div class="bank-accounts">
+      <div class="breadcrumb-row">
         <a mat-button routerLink="/dashboard" class="back-link">
           <mat-icon>arrow_back</mat-icon>
-          Dashboard
+          Back to Home
         </a>
-        <div class="header-actions">
-          <a mat-button routerLink="/profile" class="nav-link">
-            <mat-icon>person_outline</mat-icon>
-            Profile
-          </a>
-          <button mat-stroked-button class="btn-logout" (click)="logout()">
-            <mat-icon>logout</mat-icon>
-            Log out
-          </button>
-        </div>
       </div>
-    </mat-toolbar>
-
-    <div class="bank-accounts">
       <header class="page-header">
         <div class="header-icon">
           <mat-icon>account_balance</mat-icon>
@@ -118,6 +108,17 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
               Connect your bank or credit card to automatically import balances, monitor cash flow,
               and track net worth.
             </p>
+            @if (config()?.plaidConfigured) {
+              <button
+                mat-flat-button
+                class="btn-connect"
+                (click)="connectBank()"
+                [disabled]="connecting()"
+              >
+                <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
+                {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
+              </button>
+            }
           </mat-card>
         } @else {
           <div class="enrollment-list">
@@ -138,7 +139,7 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
                   <button
                     mat-stroked-button
                     class="btn-disconnect"
-                    (click)="disconnect(e.enrollmentId)"
+                    (click)="confirmDisconnect(e)"
                     [disabled]="disconnecting() === e.enrollmentId"
                   >
                     <mat-icon>link_off</mat-icon>
@@ -228,6 +229,13 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         padding: 2.5rem 1.25rem 4rem;
         max-width: 760px;
         margin: 0 auto;
+      }
+      .breadcrumb-row {
+        margin-bottom: 0.75rem;
+      }
+      .back-link {
+        color: var(--mat-sys-on-surface-variant);
+        min-height: 44px;
       }
       .page-header {
         display: flex;
@@ -513,6 +521,7 @@ export class BankAccountsComponent implements OnInit {
     private bank: BankService,
     private offlineQueue: OfflineQueueService,
     private posthog: PostHogService,
+    private dialog: MatDialog,
     destroyRef: DestroyRef
   ) {
     this.offlineQueue.replayed$.pipe(takeUntilDestroyed(destroyRef)).subscribe((result) => {
@@ -629,6 +638,19 @@ export class BankAccountsComponent implements OnInit {
   }
 
   // Disconnect bank (calls Disconnect Handler -> Plaid POST /item/remove + DB cascade delete)
+  confirmDisconnect(enrollment: BankEnrollment) {
+    const ref = this.dialog.open(ConfirmDisconnectDialogComponent, {
+      width: '400px',
+      maxWidth: '92vw',
+      data: { institutionName: enrollment.institutionName || 'this institution' },
+    });
+    ref.afterClosed().subscribe((confirmed) => {
+      if (confirmed) {
+        this.disconnect(enrollment.enrollmentId);
+      }
+    });
+  }
+
   disconnect(enrollmentId: string) {
     this.disconnecting.set(enrollmentId);
 

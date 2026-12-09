@@ -365,7 +365,9 @@ async function runE2EForProfile(
       '   ✅ New user created passkey via navigator.credentials.create() and reached /dashboard'
     );
 
-    // Log out and sign back in with Passkey via navigator.credentials.get()
+    // Log out (from Profile) and sign back in with Passkey via navigator.credentials.get()
+    await page.locator('a[href="/profile"]:visible').first().click();
+    await page.waitForSelector('.btn-logout');
     await page.click('.btn-logout');
     await page.waitForURL('**/login');
     await page.waitForSelector('#phone');
@@ -376,7 +378,9 @@ async function runE2EForProfile(
     await page.waitForSelector('.net-worth-card');
     console.log('   ✅ Returning user authenticated with passkey via navigator.credentials.get()');
 
-    // Log out to test existing seeded account OTP login (no passkey)
+    // Log out (from Profile) to test existing seeded account OTP login (no passkey)
+    await page.locator('a[href="/profile"]:visible').first().click();
+    await page.waitForSelector('.btn-logout');
     await page.click('.btn-logout');
     await page.waitForURL('**/login');
     await page.waitForSelector('#phone');
@@ -405,7 +409,7 @@ async function runE2EForProfile(
       throw new Error(`Expected Net Worth $14,850.75, got: ${netWorthText}`);
     }
 
-    const txnCount = await page.locator('.txn-item').count();
+    const txnCount = await page.locator('.ledger-row').count();
     console.log(`   Recent Transactions displayed: ${txnCount}`);
     if (txnCount < 3) {
       throw new Error(`Expected at least 3 transactions, found ${txnCount}`);
@@ -436,7 +440,7 @@ async function runE2EForProfile(
     // TEST SUITE 4: Bank Accounts (Plaid Institutions)
     // -------------------------------------------------------------
     console.log('\n--- [TEST 4] Bank Accounts Page (Plaid Institutions) ---');
-    await page.click('a.link-accounts');
+    await page.locator('a[href="/accounts"]:visible').first().click();
     await page.waitForSelector('.enrollment-card');
 
     const enrollmentCount = await page.locator('.enrollment-card').count();
@@ -463,9 +467,7 @@ async function runE2EForProfile(
     // TEST SUITE 5: Profile Tab — Change Email & Phone Number (OTP Required)
     // -------------------------------------------------------------
     console.log('\n--- [TEST 5] Profile Tab — Change Email & Phone Number (OTP Required) ---');
-    await page.click('a.back-link');
-    await page.waitForSelector('a.link-profile');
-    await page.click('a.link-profile');
+    await page.locator('a[href="/profile"]:visible').first().click();
     await page.waitForSelector('.profile-card');
 
     const initialProfileText = await page.textContent('.profile-card');
@@ -627,9 +629,7 @@ async function runE2EForProfile(
     // TEST SUITE 6: AI Financial Assistant Chat Page
     // -------------------------------------------------------------
     console.log('\n--- [TEST 6] AI Financial Assistant Chat Page ---');
-    await page.click('a.back-link');
-    await page.waitForSelector('a.link-chat');
-    await page.click('a.link-chat');
+    await page.locator('a[href="/chat"]:visible').first().click();
     await page.waitForSelector('.chat-card');
 
     await page.fill('#chat-question-input', 'How should I budget?');
