@@ -456,6 +456,9 @@ async function runE2EForProfile(
     if (enrollmentCount !== 2) {
       throw new Error(`Expected 2 connected institutions, found ${enrollmentCount}`);
     }
+    await page.waitForFunction(
+      () => document.querySelectorAll('.enrollment-card .loading-wrap').length === 0
+    );
     await page.waitForSelector('.acct-icon');
     const bankAccountIcons = await page.locator('.acct-icon').allTextContents();
     if (
