@@ -339,7 +339,10 @@ const CATEGORY_PALETTE = [
         }
 
         <div class="panels charts-grid">
-          <section class="panel-cell income-expenses" aria-label="Income versus expenses">
+          <section
+            class="panel-cell section-card income-expenses"
+            aria-label="Income versus expenses"
+          >
             <div class="chart-header">
               <div>
                 <h2 class="heading-with-icon">
@@ -422,7 +425,10 @@ const CATEGORY_PALETTE = [
             </div>
           </section>
 
-          <section class="panel-cell spending-category" aria-label="Spending by category">
+          <section
+            class="panel-cell section-card spending-category"
+            aria-label="Spending by category"
+          >
             <div class="panel-head">
               <h2 class="heading-with-icon">
                 <mat-icon class="section-title-icon" aria-hidden="true">donut_large</mat-icon>
