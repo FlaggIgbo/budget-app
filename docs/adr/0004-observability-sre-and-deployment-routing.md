@@ -42,6 +42,7 @@ As Budget App matured toward production deployment (Angular SPA on Vercel, Expre
 4. **Real-API Playwright E2E & CI Branch Protection (`scripts/e2e-playwright-flow.ts`, `.github/workflows/test.yml`):**
    - Removed mocked `/api/**` routes and Test 0 (font/PWA checks better suited to screenshot tests); E2E now boots the real Express server and tests against live PostgreSQL, Redis, and RabbitMQ (including RFC 8291 P-256 Web Push key validation).
    - Updated `.github/workflows/test.yml` with `redis:7` and `rabbitmq:3` service containers, `npm run lint`, `PLAID_ENV: sandbox`, and `npm run test:e2e` (uploading failure recordings). Enabled GitHub branch protection on `main` requiring the `test` check to pass before merging.
+   - *Update (2026-12-09):* CI Playwright E2E execution was moved from the local `test` job to the dedicated `remote-e2e` job targeting deployed lower environments (Vercel Preview + Render Dev); see [ADR-0005](./0005-remote-preview-e2e-testing.md).
 
 ## Consequences
 ### Positive Impacts
