@@ -70,6 +70,7 @@ const targetArg = process.argv.find(
   (arg) => arg.startsWith('http://') || arg.startsWith('https://')
 );
 const TARGET_URL = process.env.TARGET_URL || targetArg || null;
+const VERCEL_BYPASS_SECRET = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '';
 const isRemote = Boolean(TARGET_URL);
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -265,6 +266,13 @@ async function runE2EForProfile(
 
   const context = await browser.newContext({
     ...profile.contextOptions,
+    ...(VERCEL_BYPASS_SECRET
+      ? {
+          extraHTTPHeaders: {
+            'x-vercel-protection-bypass': VERCEL_BYPASS_SECRET,
+          },
+        }
+      : {}),
     recordVideo: {
       dir: DOWNLOADS_DIR,
       size: profile.contextOptions.viewport,
