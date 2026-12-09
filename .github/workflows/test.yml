@@ -88,31 +88,6 @@ jobs:
       - name: Build client
         run: cd client && npm run build
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Playwright E2E tests
-        env:
-          CI: 'true'
-          DOWNLOADS_DIR: /tmp/playwright-recordings
-          DB_HOST: localhost
-          DB_PORT: 5432
-          DB_USER: postgres
-          DB_PASSWORD: postgres
-          DB_NAME: budget_app_test
-          REDIS_URL: redis://localhost:6379
-          RABBITMQ_URL: amqp://guest:guest@localhost:5672
-        run: npm run test:e2e
-
-      - name: Upload Playwright E2E recording on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-e2e-recordings
-          path: recordings/*.webm
-          retention-days: 7
-          if-no-files-found: ignore
-
   remote-e2e:
     name: Remote Preview E2E
     if: >-

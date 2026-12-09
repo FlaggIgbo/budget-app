@@ -144,7 +144,11 @@ function getWebAuthnConfig(req = null) {
     } else if (process.env.NODE_ENV !== 'production') {
       try {
         const parsed = new URL(reqOrigin);
-        if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        if (
+          parsed.hostname === 'localhost' ||
+          parsed.hostname === '127.0.0.1' ||
+          (parsed.protocol === 'https:' && parsed.hostname.endsWith('.vercel.app'))
+        ) {
           activeOrigin = reqOrigin;
           allowedOrigins.push(reqOrigin);
         }
