@@ -2,7 +2,6 @@ import { Component, DestroyRef, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -27,7 +26,6 @@ import { PostHogService } from '../../services/posthog.service';
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink,
     MatToolbarModule,
     MatCardModule,
     MatButtonModule,
@@ -38,29 +36,6 @@ import { PostHogService } from '../../services/posthog.service';
     MatProgressBarModule,
   ],
   template: `
-    <mat-toolbar class="top-toolbar">
-      <div class="toolbar-inner">
-        <a mat-button routerLink="/dashboard" class="back-link">
-          <mat-icon>arrow_back</mat-icon>
-          Dashboard
-        </a>
-        <div class="header-actions">
-          <a mat-button routerLink="/accounts" class="nav-link">
-            <mat-icon>account_balance</mat-icon>
-            Accounts
-          </a>
-          <a mat-button routerLink="/profile" class="nav-link">
-            <mat-icon>person_outline</mat-icon>
-            Profile
-          </a>
-          <button mat-stroked-button class="btn-logout" (click)="logout()">
-            <mat-icon>logout</mat-icon>
-            Log out
-          </button>
-        </div>
-      </div>
-    </mat-toolbar>
-
     <div class="chat-page">
       <header class="page-header">
         <div class="header-icon">

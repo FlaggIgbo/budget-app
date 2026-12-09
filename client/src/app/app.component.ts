@@ -34,11 +34,10 @@ import { OfflineQueueService } from './services/offline-queue.service';
         height: 18px;
       }
       .btn-flush-queue {
-        height: 28px !important;
-        line-height: 26px !important;
-        font-size: 0.78rem !important;
-        border-color: var(--warning-btn-outline) !important;
-        color: var(--warning-text) !important;
+        min-height: 44px;
+        font-size: 0.825rem;
+        border-color: var(--warning-btn-outline);
+        color: var(--warning-text);
       }
     `,
   ],

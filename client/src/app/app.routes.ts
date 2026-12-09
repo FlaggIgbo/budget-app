@@ -2,9 +2,9 @@ import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
 import { guestGuard } from './guards/guest.guard';
 import { signupGuard } from './guards/signup.guard';
+import { AppShellComponent } from './components/app-shell/app-shell.component';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   {
     path: 'login',
     loadComponent: () => import('./components/login/login.component').then((m) => m.LoginComponent),
@@ -17,29 +17,34 @@ export const routes: Routes = [
     canActivate: [signupGuard],
   },
   {
-    path: 'dashboard',
-    loadComponent: () =>
-      import('./components/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+    path: '',
+    component: AppShellComponent,
     canActivate: [authGuard],
-  },
-  {
-    path: 'accounts',
-    loadComponent: () =>
-      import('./components/bank-accounts/bank-accounts.component').then(
-        (m) => m.BankAccountsComponent
-      ),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'profile',
-    loadComponent: () =>
-      import('./components/profile/profile.component').then((m) => m.ProfileComponent),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'chat',
-    loadComponent: () => import('./components/chat/chat.component').then((m) => m.ChatComponent),
-    canActivate: [authGuard],
+    children: [
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+      {
+        path: 'dashboard',
+        loadComponent: () =>
+          import('./components/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+      },
+      {
+        path: 'accounts',
+        loadComponent: () =>
+          import('./components/bank-accounts/bank-accounts.component').then(
+            (m) => m.BankAccountsComponent
+          ),
+      },
+      {
+        path: 'profile',
+        loadComponent: () =>
+          import('./components/profile/profile.component').then((m) => m.ProfileComponent),
+      },
+      {
+        path: 'chat',
+        loadComponent: () =>
+          import('./components/chat/chat.component').then((m) => m.ChatComponent),
+      },
+    ],
   },
   { path: '**', redirectTo: 'dashboard' },
 ];

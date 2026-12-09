@@ -90,19 +90,45 @@ describe('DashboardComponent', () => {
 
   it('should render dashboard title', () => {
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Budget App');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Overview');
   });
 
   it('should render link to bank accounts', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const link = compiled.querySelector('a[routerLink="/accounts"]');
     expect(link).toBeTruthy();
-    expect(link?.textContent).toContain('Connect bank or credit card');
+    expect(link?.textContent).toContain('Connect bank');
   });
 
-  it('should render logout button', () => {
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.btn-logout')).toBeTruthy();
+  it('should compute shared-scale bar percentages across all months', () => {
+    component.summary.set({
+      incomeVsExpenses: [
+        { month: 'Jan', income: 500, expenses: 400 },
+        { month: 'Feb', income: 5000, expenses: 4000 },
+      ],
+      spendingByCategory: [],
+      recentTransactions: [],
+      quickStats: {
+        thisMonthIncome: 5000,
+        thisMonthExpenses: 4000,
+        lastMonthIncome: 500,
+        lastMonthExpenses: 400,
+        ytdIncome: 5500,
+        ytdExpenses: 4400,
+        momIncomeChangePct: 900,
+        momExpensesChangePct: 900,
+      },
+    });
+    expect(component.sharedBarPct(5000)).toBe(100);
+    expect(component.sharedBarPct(500)).toBe(10);
+  });
+
+  it('should toggle collapsible institution groups', () => {
+    expect(component.isInstitutionCollapsed('Chase')).toBeFalse();
+    component.toggleInstitution('Chase');
+    expect(component.isInstitutionCollapsed('Chase')).toBeTrue();
+    component.toggleInstitution('Chase');
+    expect(component.isInstitutionCollapsed('Chase')).toBeFalse();
   });
 
   it('should display passkey warning banner when set and allow dismissing it', () => {
@@ -120,18 +146,5 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
     expect(clearPasskeyWarningSpy).toHaveBeenCalled();
     expect(compiled.querySelector('.passkey-warning-banner')).toBeNull();
-  });
-
-  it('should show Install App button only when PWA install prompt is available', () => {
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.btn-install-app')).toBeNull();
-
-    canInstallSignal.set(true);
-    fixture.detectChanges();
-
-    const installBtn = compiled.querySelector('.btn-install-app') as HTMLButtonElement | null;
-    expect(installBtn).toBeTruthy();
-    installBtn?.click();
-    expect(promptInstallSpy).toHaveBeenCalled();
   });
 });
