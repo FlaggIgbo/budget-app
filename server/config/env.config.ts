@@ -84,6 +84,9 @@ function getEnvConfig() {
     s3Endpoint: process.env.S3_ENDPOINT || 'http://localhost:9000',
     cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
     geminiApiKey: process.env.GEMINI_API_KEY || '',
+    ollamaApiKey: (process.env.OLLAMA_API_KEY || '').trim(),
+    ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, ''),
+    ollamaModel: (process.env.OLLAMA_MODEL || '').trim(),
     vapidSubject: process.env.VAPID_SUBJECT || 'mailto:support@budgetapp.local',
     vapidConfigured: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
   };

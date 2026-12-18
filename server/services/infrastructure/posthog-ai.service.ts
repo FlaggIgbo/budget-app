@@ -7,6 +7,7 @@ interface AiGenerationCapture {
   distinctId: string;
   traceId: string;
   sessionId: string;
+  provider?: 'gemini' | 'ollama';
   model: string;
   input: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   output?: string;
@@ -53,7 +54,7 @@ function captureAiGeneration(generation: AiGenerationCapture) {
         $ai_trace_id: generation.traceId,
         $ai_session_id: generation.sessionId,
         $ai_model: generation.model,
-        $ai_provider: 'gemini',
+        $ai_provider: generation.provider || 'gemini',
         $ai_input: generation.input,
         ...(generation.output
           ? { $ai_output_choices: [{ role: 'assistant', content: generation.output }] }

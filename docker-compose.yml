@@ -78,6 +78,30 @@ services:
       exit 0;
       "
 
+  # Local Ollama LLM server + automatic lfm3 model pull for development
+  ollama:
+    image: ollama/ollama:latest
+    container_name: budget-app-ollama
+    ports:
+      - '11434:11434'
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: budget-app-ollama-init
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: >
+      /bin/sh -c "
+      until ollama list >/dev/null 2>&1; do sleep 2; done;
+      ollama pull lfm3;
+      exit 0;
+      "
+
   # ----------------------------------------------------------------------------
   # Optional Local SRE Observability Stack (`npm run sre:up` / `--profile sre`)
   # - Grafana:    http://localhost:3000 (admin / admin)
@@ -156,6 +180,7 @@ volumes:
   postgres_data:
   rabbitmq_data:
   minio_data:
+  ollama_data:
   grafana_data:
   prometheus_data:
   loki_data:

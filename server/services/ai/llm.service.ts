@@ -17,6 +17,10 @@ import posthogAi = require('../infrastructure/posthog-ai.service');
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const DEFAULT_LOCAL_OLLAMA_URL = 'http://localhost:11434';
+const DEFAULT_CLOUD_OLLAMA_URL = 'https://ollama.com';
+const DEFAULT_LOCAL_OLLAMA_MODEL = 'lfm3';
+const DEFAULT_CLOUD_OLLAMA_MODEL = 'gemma4';
 const MAX_HISTORY_TURNS = 10;
 const GEMINI_TIMEOUT_MS = 30000;
 
@@ -216,7 +220,97 @@ async function callGeminiGenerateContent(
   return { reply, httpStatus: response.status, usageMetadata };
 }
 
-// Ask the Gemini-powered financial assistant a question about the user's finances
+function resolveOllamaConfig() {
+  const { ollamaApiKey, ollamaBaseUrl, ollamaModel } = getEnvConfig();
+  if (ollamaApiKey) {
+    return {
+      apiKey: ollamaApiKey,
+      baseUrl: ollamaBaseUrl || DEFAULT_CLOUD_OLLAMA_URL,
+      model: ollamaModel || DEFAULT_CLOUD_OLLAMA_MODEL,
+    };
+  }
+  return {
+    apiKey: '',
+    baseUrl: ollamaBaseUrl || DEFAULT_LOCAL_OLLAMA_URL,
+    model: ollamaModel || DEFAULT_LOCAL_OLLAMA_MODEL,
+  };
+}
+
+function buildOllamaMessages(
+  systemInstruction: string,
+  trimmedQuestion: string,
+  conversationHistory: ConversationTurn[] = []
+): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+    { role: 'system', content: systemInstruction },
+  ];
+  if (Array.isArray(conversationHistory)) {
+    for (const turn of conversationHistory.slice(-MAX_HISTORY_TURNS)) {
+      const content = typeof turn?.content === 'string' ? turn.content.trim() : '';
+      if (!content) continue;
+      messages.push({
+        role: turn.role === 'assistant' || turn.role === 'model' ? 'assistant' : 'user',
+        content,
+      });
+    }
+  }
+  messages.push({ role: 'user', content: trimmedQuestion });
+  return messages;
+}
+
+async function callOllamaChat(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+): Promise<GeminiResult> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model,
+      messages,
+      stream: false,
+      options: { temperature: 0.4, num_predict: 1024 },
+    }),
+    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<string, any> | null;
+  const usageMetadata: GeminiUsageMetadata | undefined =
+    data?.prompt_eval_count !== undefined || data?.eval_count !== undefined
+      ? { promptTokenCount: data?.prompt_eval_count, candidatesTokenCount: data?.eval_count }
+      : undefined;
+
+  if (!response.ok) {
+    const providerMessage = data?.error || `Ollama API returned HTTP ${response.status}`;
+    return {
+      error: `AI assistant request failed: ${providerMessage}`,
+      status: response.status >= 500 ? 502 : response.status,
+      httpStatus: response.status,
+      usageMetadata,
+    };
+  }
+
+  const reply = typeof data?.message?.content === 'string' ? data.message.content.trim() : '';
+  if (!reply) {
+    return {
+      error: 'AI assistant returned an empty response. Please try rephrasing your question.',
+      status: 502,
+      httpStatus: response.status,
+      usageMetadata,
+    };
+  }
+
+  return { reply, httpStatus: response.status, usageMetadata };
+}
+
+// Ask the Gemini-powered financial assistant (prod) or Ollama (dev/lower envs) a question about the user's finances
 async function askFinancialAssistant(
   userId,
   question,
@@ -228,8 +322,10 @@ async function askFinancialAssistant(
   }
 
   try {
-    const { geminiApiKey } = getEnvConfig();
-    const model = resolveGeminiModel();
+    const { isProduction, geminiApiKey, ollamaBaseUrl } = getEnvConfig();
+    const geminiModel = resolveGeminiModel();
+    const ollamaCfg = resolveOllamaConfig();
+    const model = isProduction ? geminiModel : ollamaCfg.model;
     const context = await gatherUserFinancialContext(userId);
 
     const netWorthVal = context.netWorth?.netWorth ?? 0;
@@ -249,56 +345,64 @@ async function askFinancialAssistant(
 
     const historyLength = Array.isArray(conversationHistory) ? conversationHistory.length : 0;
 
-    // When GEMINI_API_KEY is not configured (e.g., local sandbox / CI E2E), return a deterministic stub
-    if (!geminiApiKey) {
-      const reply =
+    const buildStubResponse = () => ({
+      todo: true,
+      geminiConfigured: false,
+      model,
+      question: trimmedQuestion,
+      reply:
         `[LLM Assistant Stub] Based on your PostgreSQL & ${context.storageProvider.toUpperCase()} statement data: ` +
         `your current net worth is $${netWorthVal.toFixed(2)}, with $${monthlyIncome.toFixed(2)} in monthly income ` +
         `and $${monthlyExpenses.toFixed(2)} in monthly expenses (top spending category: ${topCategory}). ` +
-        `Configure GEMINI_API_KEY to enable live AI responses for: "${trimmedQuestion}"`;
+        `Configure GEMINI_API_KEY (production) or Ollama (local/lower envs) to enable live AI responses for: "${trimmedQuestion}"`,
+      contextSummary,
+      historyLength,
+    });
 
-      return {
-        todo: true,
-        geminiConfigured: false,
-        model,
-        question: trimmedQuestion,
-        reply,
-        contextSummary,
-        historyLength,
-      };
+    // In production, require GEMINI_API_KEY; otherwise return deterministic stub
+    if (isProduction && !geminiApiKey) {
+      return buildStubResponse();
     }
 
     const systemInstruction = buildSystemInstruction(context);
-    const contents = buildGeminiContents(trimmedQuestion, conversationHistory);
     const traceId = randomUUID();
     const sessionId = `financial-assistant-${userId}`;
     const startedAt = Date.now();
-    const input = [
-      { role: 'system' as const, content: systemInstruction },
-      ...contents.map((content) => ({
-        role: content.role === 'model' ? ('assistant' as const) : ('user' as const),
-        content: content.parts.map((part) => part.text).join(''),
-      })),
-    ];
+    const provider = isProduction ? ('gemini' as const) : ('ollama' as const);
+    const contents = isProduction ? buildGeminiContents(trimmedQuestion, conversationHistory) : [];
+    const ollamaMessages = isProduction
+      ? []
+      : buildOllamaMessages(systemInstruction, trimmedQuestion, conversationHistory);
+    const input = isProduction
+      ? [
+          { role: 'system' as const, content: systemInstruction },
+          ...contents.map((content) => ({
+            role: content.role === 'model' ? ('assistant' as const) : ('user' as const),
+            content: content.parts.map((part) => part.text).join(''),
+          })),
+        ]
+      : ollamaMessages;
 
-    let geminiResult: GeminiResult;
+    let llmResult: GeminiResult;
     try {
-      geminiResult = await callGeminiGenerateContent(
-        geminiApiKey,
-        model,
-        systemInstruction,
-        contents
-      );
+      llmResult = isProduction
+        ? await callGeminiGenerateContent(geminiApiKey, model, systemInstruction, contents)
+        : await callOllamaChat(ollamaCfg.baseUrl, ollamaCfg.apiKey, model, ollamaMessages);
     } catch (err) {
       posthogAi.captureAiGeneration({
         distinctId: userId,
         traceId,
         sessionId,
+        provider,
         model,
         input,
         latencySeconds: (Date.now() - startedAt) / 1000,
         error: err instanceof Error ? err.message : String(err),
       });
+      // In local dev without OLLAMA_API_KEY or explicit OLLAMA_BASE_URL, fall back to stub if Docker Ollama is offline
+      if (!isProduction && !ollamaCfg.apiKey && !ollamaBaseUrl) {
+        return buildStubResponse();
+      }
       throw err;
     }
 
@@ -306,36 +410,38 @@ async function askFinancialAssistant(
       distinctId: userId,
       traceId,
       sessionId,
+      provider,
       model,
       input,
-      output: geminiResult.reply,
-      inputTokens: geminiResult.usageMetadata?.promptTokenCount,
-      outputTokens: geminiResult.usageMetadata?.candidatesTokenCount,
+      output: llmResult.reply,
+      inputTokens: llmResult.usageMetadata?.promptTokenCount,
+      outputTokens: llmResult.usageMetadata?.candidatesTokenCount,
       latencySeconds: (Date.now() - startedAt) / 1000,
-      httpStatus: geminiResult.httpStatus,
-      error: geminiResult.error,
+      httpStatus: llmResult.httpStatus,
+      error: llmResult.error,
     });
 
-    if (geminiResult.error) {
-      posthogErrors.captureMessage(geminiResult.error, 'error', {
+    if (llmResult.error) {
+      posthogErrors.captureMessage(llmResult.error, 'error', {
         service: 'llm.service',
-        action: 'callGeminiGenerateContent',
+        action: isProduction ? 'callGeminiGenerateContent' : 'callOllamaChat',
         model,
         userId,
-        status: geminiResult.status,
+        status: llmResult.status,
       });
       return {
-        error: geminiResult.error,
-        status: geminiResult.status || 502,
+        error: llmResult.error,
+        status: llmResult.status || 502,
       };
     }
 
     return {
       todo: false,
       geminiConfigured: true,
+      provider,
       model,
       question: trimmedQuestion,
-      reply: geminiResult.reply,
+      reply: llmResult.reply,
       contextSummary,
       historyLength,
     };
@@ -353,8 +459,10 @@ export = {
   DEFAULT_GEMINI_MODEL,
   selectProductionGeminiModel,
   resolveGeminiModel,
+  resolveOllamaConfig,
   gatherUserFinancialContext,
   buildSystemInstruction,
   buildGeminiContents,
+  buildOllamaMessages,
   askFinancialAssistant,
 };

@@ -8,6 +8,9 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
   const originalGeminiKey = process.env.GEMINI_API_KEY;
   const originalGeminiModel = process.env.GEMINI_MODEL;
   const originalEnv = process.env.ENV;
+  const originalOllamaKey = process.env.OLLAMA_API_KEY;
+  const originalOllamaUrl = process.env.OLLAMA_BASE_URL;
+  const originalOllamaModel = process.env.OLLAMA_MODEL;
   const originalFetch = globalThis.fetch;
   const origGetNetWorth = bankService.getNetWorth;
   const origGetDashboardSummary = bankService.getDashboardSummary;
@@ -76,6 +79,21 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
     } else {
       process.env.ENV = originalEnv;
     }
+    if (originalOllamaKey === undefined) {
+      delete process.env.OLLAMA_API_KEY;
+    } else {
+      process.env.OLLAMA_API_KEY = originalOllamaKey;
+    }
+    if (originalOllamaUrl === undefined) {
+      delete process.env.OLLAMA_BASE_URL;
+    } else {
+      process.env.OLLAMA_BASE_URL = originalOllamaUrl;
+    }
+    if (originalOllamaModel === undefined) {
+      delete process.env.OLLAMA_MODEL;
+    } else {
+      process.env.OLLAMA_MODEL = originalOllamaModel;
+    }
     globalThis.fetch = originalFetch;
     bankService.getNetWorth = origGetNetWorth;
     bankService.getDashboardSummary = origGetDashboardSummary;
@@ -94,7 +112,8 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
     assert.strictEqual(llmService.resolveGeminiModel(), 'gemini-2.5-pro');
   });
 
-  it('returns deterministic stub response when GEMINI_API_KEY is unset', async () => {
+  it('returns deterministic stub response in production when GEMINI_API_KEY is unset', async () => {
+    process.env.ENV = 'production';
     delete process.env.GEMINI_API_KEY;
     stubFinancialContext();
 
@@ -107,7 +126,8 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
     assert.ok(res.reply.includes('How should I budget?'));
   });
 
-  it('calls Gemini 2.5 Flash REST API via native fetch when GEMINI_API_KEY is set', async () => {
+  it('calls Gemini 2.5 Flash REST API in production when GEMINI_API_KEY is set', async () => {
+    process.env.ENV = 'production';
     process.env.GEMINI_API_KEY = 'test-gemini-key';
     delete process.env.GEMINI_MODEL;
     stubFinancialContext();
@@ -160,6 +180,7 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
   });
 
   it('returns an error result when Gemini API responds with non-2xx status', async () => {
+    process.env.ENV = 'production';
     process.env.GEMINI_API_KEY = 'test-gemini-key';
     stubFinancialContext();
 
@@ -176,5 +197,49 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
     assert.strictEqual(res.status, 429);
     assert.ok(res.error?.includes('Quota exceeded'));
     assert.ok(!res.error?.includes('test-gemini-key'));
+  });
+
+  it('routes local development to local Ollama (lfm3) and lower envs with OLLAMA_API_KEY to Ollama Cloud (gemma4)', async () => {
+    process.env.ENV = 'development';
+    delete process.env.OLLAMA_API_KEY;
+    delete process.env.OLLAMA_BASE_URL;
+    delete process.env.OLLAMA_MODEL;
+    stubFinancialContext();
+
+    let capturedUrl = '';
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBody: Record<string, any> = {};
+
+    globalThis.fetch = (async (url: any, init: any) => {
+      capturedUrl = String(url);
+      capturedHeaders = init.headers;
+      capturedBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message: { content: 'Local Ollama lfm3 response.' },
+          prompt_eval_count: 10,
+          eval_count: 5,
+        }),
+      } as any;
+    }) as typeof fetch;
+
+    const localRes = await llmService.askFinancialAssistant('user-1', 'How is my budget?');
+    assert.strictEqual(capturedUrl, 'http://localhost:11434/api/chat');
+    assert.strictEqual(capturedHeaders.Authorization, undefined);
+    assert.strictEqual(capturedBody.model, 'lfm3');
+    assert.strictEqual(localRes.model, 'lfm3');
+    assert.strictEqual(localRes.provider, 'ollama');
+    assert.strictEqual(localRes.reply, 'Local Ollama lfm3 response.');
+
+    process.env.ENV = 'preview';
+    process.env.OLLAMA_API_KEY = 'test-ollama-cloud-key';
+    const cloudRes = await llmService.askFinancialAssistant('user-1', 'How is my budget?');
+    assert.strictEqual(capturedUrl, 'https://ollama.com/api/chat');
+    assert.strictEqual(capturedHeaders.Authorization, 'Bearer test-ollama-cloud-key');
+    assert.strictEqual(capturedBody.model, 'gemma4');
+    assert.strictEqual(cloudRes.model, 'gemma4');
+    assert.strictEqual(cloudRes.provider, 'ollama');
   });
 });
