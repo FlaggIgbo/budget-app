@@ -19,8 +19,18 @@ By tracking component and page screenshots in Git, every pull request automatica
 
 ```
 screenshots/
-├── components/   # Isolated UI component snapshots across key states
-└── pages/        # Full-page desktop and mobile viewport snapshots across app routes
+├── desktop/              # Desktop (1280×800) snapshots
+│   ├── light-mode/
+│   │   ├── components/   # Isolated UI component snapshots across key states
+│   │   └── pages/        # Full-page desktop viewport snapshots across app routes
+│   └── dark-mode/
+│       ├── components/   # Dark-mode isolated UI component snapshots
+│       └── pages/        # Dark-mode full-page desktop viewport snapshots
+└── mobile/               # Mobile (390×844) snapshots
+    ├── light-mode/
+    │   └── pages/        # Full-page mobile viewport snapshots across app routes
+    └── dark-mode/
+        └── pages/        # Dark-mode full-page mobile viewport snapshots
 ```
 
 Snapshots are configured and driven by `scripts/generate-screenshots.ts` using deterministic data, mocked API responses, and disabled animations.

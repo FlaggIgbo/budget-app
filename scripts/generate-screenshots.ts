@@ -2,7 +2,7 @@ import fs = require('node:fs');
 import http = require('node:http');
 import path = require('node:path');
 import { execSync } from 'node:child_process';
-import { chromium } from 'playwright';
+import { chromium, type Locator, type Page } from 'playwright';
 
 // When run via tsx, esbuild injects `__name(fn, "name")` helpers into named
 // functions. Callbacks passed to page.evaluate()/addInitScript() are serialized
@@ -13,10 +13,6 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const CLIENT_DIR = path.resolve(ROOT_DIR, 'client');
 const DIST_BROWSER_DIR = path.resolve(CLIENT_DIR, 'dist/client/browser');
 const SCREENSHOTS_DIR = path.resolve(ROOT_DIR, 'screenshots');
-const COMPONENTS_DIR = path.resolve(SCREENSHOTS_DIR, 'components');
-const PAGES_DIR = path.resolve(SCREENSHOTS_DIR, 'pages');
-const DARK_COMPONENTS_DIR = path.resolve(SCREENSHOTS_DIR, 'dark', 'components');
-const DARK_PAGES_DIR = path.resolve(SCREENSHOTS_DIR, 'dark', 'pages');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -610,25 +606,40 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
 async function generateScreenshots() {
   console.log('🚀 Starting screenshot generation...');
 
-  fs.mkdirSync(COMPONENTS_DIR, { recursive: true });
-  fs.mkdirSync(PAGES_DIR, { recursive: true });
-  fs.mkdirSync(DARK_COMPONENTS_DIR, { recursive: true });
-  fs.mkdirSync(DARK_PAGES_DIR, { recursive: true });
-
   ensureClientBuild();
 
   const { server, baseUrl } = await startStaticSpaServer();
   console.log(`📡 Local preview server running at ${baseUrl}`);
 
-  const savedFiles = [];
+  const savedFiles: string[] = [];
   const browser = await chromium.launch();
   const originalNewPage = browser.newPage.bind(browser);
 
   try {
     for (const colorScheme of ['light', 'dark'] as const) {
-      const componentsDir = colorScheme === 'dark' ? DARK_COMPONENTS_DIR : COMPONENTS_DIR;
-      const pagesDir = colorScheme === 'dark' ? DARK_PAGES_DIR : PAGES_DIR;
-      const prefix = colorScheme === 'dark' ? 'screenshots/dark' : 'screenshots';
+      const themeFolder = colorScheme === 'dark' ? 'dark-mode' : 'light-mode';
+      const desktopComponentsDir = path.join(SCREENSHOTS_DIR, 'desktop', themeFolder, 'components');
+      const desktopPagesDir = path.join(SCREENSHOTS_DIR, 'desktop', themeFolder, 'pages');
+      const mobilePagesDir = path.join(SCREENSHOTS_DIR, 'mobile', themeFolder, 'pages');
+
+      fs.mkdirSync(desktopComponentsDir, { recursive: true });
+      fs.mkdirSync(desktopPagesDir, { recursive: true });
+      fs.mkdirSync(mobilePagesDir, { recursive: true });
+
+      const captureComponent = async (locator: Locator, filename: string) => {
+        const relPath = `desktop/${themeFolder}/components/${filename}`;
+        await locator.screenshot({ path: path.join(desktopComponentsDir, filename) });
+        savedFiles.push(`screenshots/${relPath}`);
+        console.log(`  ✓ ${relPath}`);
+      };
+
+      const capturePage = async (page: Page, viewport: 'desktop' | 'mobile', filename: string) => {
+        const dir = viewport === 'desktop' ? desktopPagesDir : mobilePagesDir;
+        const relPath = `${viewport}/${themeFolder}/pages/${filename}`;
+        await page.screenshot({ path: path.join(dir, filename), fullPage: true });
+        savedFiles.push(`screenshots/${relPath}`);
+        console.log(`  ✓ ${relPath}`);
+      };
 
       browser.newPage = async (...args: Parameters<typeof browser.newPage>) => {
         const [options, ...rest] = args;
@@ -657,19 +668,10 @@ async function generateScreenshots() {
       await loginPage.waitForSelector('.login .card');
 
       // Component: Login Card (Phone input)
-      await loginPage.locator('.login .card').screenshot({
-        path: path.join(componentsDir, 'login-card-phone.png'),
-      });
-      savedFiles.push('screenshots/components/login-card-phone.png');
-      console.log('  ✓ components/login-card-phone.png');
+      await captureComponent(loginPage.locator('.login .card'), 'login-card-phone.png');
 
       // Page: Login Page (Phone step)
-      await loginPage.screenshot({
-        path: path.join(pagesDir, 'login-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/login-page.png');
-      console.log('  ✓ pages/login-page.png');
+      await capturePage(loginPage, 'desktop', 'login-page.png');
 
       // Component: Login Card (Invalid US phone validation error)
       await loginPage.fill('#phone', '+442079460958');
@@ -677,11 +679,7 @@ async function generateScreenshots() {
       await loginPage.waitForSelector('.login mat-error');
       await loginPage.mouse.move(0, 0);
       await applyDeterministicStyles(loginPage);
-      await loginPage.locator('.login .card').screenshot({
-        path: path.join(componentsDir, 'login-card-phone-error.png'),
-      });
-      savedFiles.push('screenshots/components/login-card-phone-error.png');
-      console.log('  ✓ components/login-card-phone-error.png');
+      await captureComponent(loginPage.locator('.login .card'), 'login-card-phone-error.png');
 
       // Advance to OTP verification step
       await loginPage.fill('#phone', '+15551234567');
@@ -690,19 +688,10 @@ async function generateScreenshots() {
       await applyDeterministicStyles(loginPage);
 
       // Component: Login Card (OTP input)
-      await loginPage.locator('.login .card').screenshot({
-        path: path.join(componentsDir, 'login-card-otp.png'),
-      });
-      savedFiles.push('screenshots/components/login-card-otp.png');
-      console.log('  ✓ components/login-card-otp.png');
+      await captureComponent(loginPage.locator('.login .card'), 'login-card-otp.png');
 
       // Page: Login Page (OTP step)
-      await loginPage.screenshot({
-        path: path.join(pagesDir, 'login-page-otp.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/login-page-otp.png');
-      console.log('  ✓ pages/login-page-otp.png');
+      await capturePage(loginPage, 'desktop', 'login-page-otp.png');
       await loginPage.close();
 
       // 1b. Sign Up Page (Details Step & Email OTP Step for new phone number)
@@ -730,29 +719,16 @@ async function generateScreenshots() {
       await signupPage.waitForSelector('.signup mat-error');
       await signupPage.mouse.move(0, 0);
       await applyDeterministicStyles(signupPage);
-      await signupPage.locator('.signup .card').screenshot({
-        path: path.join(componentsDir, 'signup-card-email-error.png'),
-      });
-      savedFiles.push('screenshots/components/signup-card-email-error.png');
-      console.log('  ✓ components/signup-card-email-error.png');
+      await captureComponent(signupPage.locator('.signup .card'), 'signup-card-email-error.png');
 
       await signupPage.fill('#email', 'jordan@example.com');
       await applyDeterministicStyles(signupPage);
 
       // Component: Sign Up Card (Details step)
-      await signupPage.locator('.signup .card').screenshot({
-        path: path.join(componentsDir, 'signup-card-details.png'),
-      });
-      savedFiles.push('screenshots/components/signup-card-details.png');
-      console.log('  ✓ components/signup-card-details.png');
+      await captureComponent(signupPage.locator('.signup .card'), 'signup-card-details.png');
 
       // Page: Sign Up Page (Details step)
-      await signupPage.screenshot({
-        path: path.join(pagesDir, 'signup-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/signup-page.png');
-      console.log('  ✓ pages/signup-page.png');
+      await capturePage(signupPage, 'desktop', 'signup-page.png');
 
       // Advance to Sign Up Email OTP step
       await signupPage.click('button[type="submit"]');
@@ -760,19 +736,10 @@ async function generateScreenshots() {
       await applyDeterministicStyles(signupPage);
 
       // Component: Sign Up Card (Email OTP step)
-      await signupPage.locator('.signup .card').screenshot({
-        path: path.join(componentsDir, 'signup-card-email-otp.png'),
-      });
-      savedFiles.push('screenshots/components/signup-card-email-otp.png');
-      console.log('  ✓ components/signup-card-email-otp.png');
+      await captureComponent(signupPage.locator('.signup .card'), 'signup-card-email-otp.png');
 
       // Page: Sign Up Page (Email OTP step)
-      await signupPage.screenshot({
-        path: path.join(pagesDir, 'signup-page-email-otp.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/signup-page-email-otp.png');
-      console.log('  ✓ pages/signup-page-email-otp.png');
+      await capturePage(signupPage, 'desktop', 'signup-page-email-otp.png');
 
       // Advance to Sign Up Passkey creation step
       await signupPage.fill('#emailOtp', '123456');
@@ -781,19 +748,10 @@ async function generateScreenshots() {
       await applyDeterministicStyles(signupPage);
 
       // Component: Sign Up Card (Passkey creation step)
-      await signupPage.locator('.signup .card').screenshot({
-        path: path.join(componentsDir, 'signup-card-passkey.png'),
-      });
-      savedFiles.push('screenshots/components/signup-card-passkey.png');
-      console.log('  ✓ components/signup-card-passkey.png');
+      await captureComponent(signupPage.locator('.signup .card'), 'signup-card-passkey.png');
 
       // Page: Sign Up Page (Passkey creation step)
-      await signupPage.screenshot({
-        path: path.join(pagesDir, 'signup-page-passkey.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/signup-page-passkey.png');
-      console.log('  ✓ pages/signup-page-passkey.png');
+      await capturePage(signupPage, 'desktop', 'signup-page-passkey.png');
 
       // Trigger user error on passkey creation to capture the warning banner & Skip option
       await signupPage.evaluate(() => {
@@ -815,11 +773,10 @@ async function generateScreenshots() {
       await applyDeterministicStyles(signupPage);
 
       // Component: Sign Up Card (Passkey warning banner + Skip button)
-      await signupPage.locator('.signup .card').screenshot({
-        path: path.join(componentsDir, 'signup-card-passkey-warning.png'),
-      });
-      savedFiles.push('screenshots/components/signup-card-passkey-warning.png');
-      console.log('  ✓ components/signup-card-passkey-warning.png');
+      await captureComponent(
+        signupPage.locator('.signup .card'),
+        'signup-card-passkey-warning.png'
+      );
       await signupPage.close();
 
       // 2. Dashboard Page & Dashboard Components
@@ -845,19 +802,12 @@ async function generateScreenshots() {
       for (const target of dashComponents) {
         const locator = dashPage.locator(target.selector);
         await locator.waitFor({ state: 'visible' });
-        await locator.screenshot({ path: path.join(componentsDir, target.filename) });
-        savedFiles.push(`screenshots/components/${target.filename}`);
-        console.log(`  ✓ components/${target.filename}`);
+        await captureComponent(locator, target.filename);
       }
 
       // Page: Dashboard Page (Populated — scroll back to top so sticky toolbar stays aligned)
       await dashPage.evaluate(() => window.scrollTo(0, 0));
-      await dashPage.screenshot({
-        path: path.join(pagesDir, 'dashboard-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/dashboard-page.png');
-      console.log('  ✓ pages/dashboard-page.png');
+      await capturePage(dashPage, 'desktop', 'dashboard-page.png');
 
       // Page: Dashboard Page Empty State
       const emptyDashPage = await browser.newPage({
@@ -870,12 +820,7 @@ async function generateScreenshots() {
       await emptyDashPage.goto(`${baseUrl}/dashboard`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(emptyDashPage);
       await emptyDashPage.waitForSelector('.net-worth-card');
-      await emptyDashPage.screenshot({
-        path: path.join(pagesDir, 'dashboard-page-empty.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/dashboard-page-empty.png');
-      console.log('  ✓ pages/dashboard-page-empty.png');
+      await capturePage(emptyDashPage, 'desktop', 'dashboard-page-empty.png');
       await emptyDashPage.close();
       await dashPage.close();
 
@@ -892,22 +837,13 @@ async function generateScreenshots() {
       await accountsPage.waitForSelector('.enrollment-card');
 
       // Component: Bank Enrollment Card
-      await accountsPage
-        .locator('.enrollment-card')
-        .first()
-        .screenshot({
-          path: path.join(componentsDir, 'bank-enrollment-card.png'),
-        });
-      savedFiles.push('screenshots/components/bank-enrollment-card.png');
-      console.log('  ✓ components/bank-enrollment-card.png');
+      await captureComponent(
+        accountsPage.locator('.enrollment-card').first(),
+        'bank-enrollment-card.png'
+      );
 
       // Page: Bank Accounts Page (Connected)
-      await accountsPage.screenshot({
-        path: path.join(pagesDir, 'bank-accounts-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/bank-accounts-page.png');
-      console.log('  ✓ pages/bank-accounts-page.png');
+      await capturePage(accountsPage, 'desktop', 'bank-accounts-page.png');
       await accountsPage.close();
 
       // Page: Bank Accounts Page (Empty state)
@@ -921,12 +857,7 @@ async function generateScreenshots() {
       await emptyAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(emptyAccountsPage);
       await emptyAccountsPage.waitForSelector('.bank-accounts');
-      await emptyAccountsPage.screenshot({
-        path: path.join(pagesDir, 'bank-accounts-page-empty.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/bank-accounts-page-empty.png');
-      console.log('  ✓ pages/bank-accounts-page-empty.png');
+      await capturePage(emptyAccountsPage, 'desktop', 'bank-accounts-page-empty.png');
       await emptyAccountsPage.close();
 
       // 4. Profile Page & Email Linking Components
@@ -945,34 +876,20 @@ async function generateScreenshots() {
       await profilePage.waitForSelector('.profile-card');
 
       // Component: Profile Card
-      await profilePage.locator('.profile-card').screenshot({
-        path: path.join(componentsDir, 'profile-card-unlinked.png'),
-      });
-      savedFiles.push('screenshots/components/profile-card-unlinked.png');
-      console.log('  ✓ components/profile-card-unlinked.png');
+      await captureComponent(profilePage.locator('.profile-card'), 'profile-card-unlinked.png');
 
       // Component: Profile Passkey Card (Not set up / Add Passkey)
-      await profilePage.locator('.passkey-card:not(.push-card)').screenshot({
-        path: path.join(componentsDir, 'profile-passkey-card.png'),
-      });
-      savedFiles.push('screenshots/components/profile-passkey-card.png');
-      console.log('  ✓ components/profile-passkey-card.png');
+      await captureComponent(
+        profilePage.locator('.passkey-card:not(.push-card)'),
+        'profile-passkey-card.png'
+      );
 
       // Component: Profile Push Notifications Card
-      await profilePage.locator('.push-card').screenshot({
-        path: path.join(componentsDir, 'profile-push-card.png'),
-      });
-      savedFiles.push('screenshots/components/profile-push-card.png');
-      console.log('  ✓ components/profile-push-card.png');
+      await captureComponent(profilePage.locator('.push-card'), 'profile-push-card.png');
 
       // Page: Profile Page (scroll back to top so sticky toolbar stays aligned)
       await profilePage.evaluate(() => window.scrollTo(0, 0));
-      await profilePage.screenshot({
-        path: path.join(pagesDir, 'profile-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/profile-page.png');
-      console.log('  ✓ pages/profile-page.png');
+      await capturePage(profilePage, 'desktop', 'profile-page.png');
 
       // Profile Page with Passkey Enabled (Delete Passkey button)
       const profileWithPasskeyPage = await browser.newPage({
@@ -989,12 +906,7 @@ async function generateScreenshots() {
       await profileWithPasskeyPage.goto(`${baseUrl}/profile`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(profileWithPasskeyPage);
       await profileWithPasskeyPage.waitForSelector('.btn-delete-passkey');
-      await profileWithPasskeyPage.screenshot({
-        path: path.join(pagesDir, 'profile-page-with-passkey.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/profile-page-with-passkey.png');
-      console.log('  ✓ pages/profile-page-with-passkey.png');
+      await capturePage(profileWithPasskeyPage, 'desktop', 'profile-page-with-passkey.png');
       await profileWithPasskeyPage.close();
 
       // Open Email Verification Card
@@ -1007,29 +919,19 @@ async function generateScreenshots() {
       await profilePage.waitForSelector('.link-card mat-error');
       await profilePage.mouse.move(0, 0);
       await applyDeterministicStyles(profilePage);
-      await profilePage.locator('.link-card').screenshot({
-        path: path.join(componentsDir, 'profile-email-verify-card-error.png'),
-      });
-      savedFiles.push('screenshots/components/profile-email-verify-card-error.png');
-      console.log('  ✓ components/profile-email-verify-card-error.png');
+      await captureComponent(
+        profilePage.locator('.link-card'),
+        'profile-email-verify-card-error.png'
+      );
 
       await profilePage.fill('input[name="newEmail"]', 'alex@example.com');
       await applyDeterministicStyles(profilePage);
 
       // Component: Profile Email Verification Card
-      await profilePage.locator('.link-card').screenshot({
-        path: path.join(componentsDir, 'profile-email-verify-card.png'),
-      });
-      savedFiles.push('screenshots/components/profile-email-verify-card.png');
-      console.log('  ✓ components/profile-email-verify-card.png');
+      await captureComponent(profilePage.locator('.link-card'), 'profile-email-verify-card.png');
 
       // Page: Profile Page with Email Verification Open
-      await profilePage.screenshot({
-        path: path.join(pagesDir, 'profile-page-link-email.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/profile-page-link-email.png');
-      console.log('  ✓ pages/profile-page-link-email.png');
+      await capturePage(profilePage, 'desktop', 'profile-page-link-email.png');
 
       // Open Phone Number Change Card
       await profilePage.click('.btn-edit-phone');
@@ -1041,29 +943,19 @@ async function generateScreenshots() {
       await profilePage.waitForSelector('.link-card mat-error');
       await profilePage.mouse.move(0, 0);
       await applyDeterministicStyles(profilePage);
-      await profilePage.locator('.link-card').screenshot({
-        path: path.join(componentsDir, 'profile-phone-verify-card-error.png'),
-      });
-      savedFiles.push('screenshots/components/profile-phone-verify-card-error.png');
-      console.log('  ✓ components/profile-phone-verify-card-error.png');
+      await captureComponent(
+        profilePage.locator('.link-card'),
+        'profile-phone-verify-card-error.png'
+      );
 
       await profilePage.fill('input[name="newPhone"]', '+15559876543');
       await applyDeterministicStyles(profilePage);
 
       // Component: Profile Phone Change Card
-      await profilePage.locator('.link-card').screenshot({
-        path: path.join(componentsDir, 'profile-phone-verify-card.png'),
-      });
-      savedFiles.push('screenshots/components/profile-phone-verify-card.png');
-      console.log('  ✓ components/profile-phone-verify-card.png');
+      await captureComponent(profilePage.locator('.link-card'), 'profile-phone-verify-card.png');
 
       // Page: Profile Page with Phone Change Open
-      await profilePage.screenshot({
-        path: path.join(pagesDir, 'profile-page-change-phone.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/profile-page-change-phone.png');
-      console.log('  ✓ pages/profile-page-change-phone.png');
+      await capturePage(profilePage, 'desktop', 'profile-page-change-phone.png');
       await profilePage.close();
 
       // 5. LLM Chat Page & Chat Component
@@ -1083,25 +975,16 @@ async function generateScreenshots() {
       await applyDeterministicStyles(chatPage);
 
       // Component: Chat Card
-      await chatPage.locator('.chat-card').screenshot({
-        path: path.join(componentsDir, 'chat-card.png'),
-      });
-      savedFiles.push('screenshots/components/chat-card.png');
-      console.log('  ✓ components/chat-card.png');
+      await captureComponent(chatPage.locator('.chat-card'), 'chat-card.png');
 
       // Page: Chat Page
-      await chatPage.screenshot({
-        path: path.join(pagesDir, 'chat-page.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/chat-page.png');
-      console.log('  ✓ pages/chat-page.png');
+      await capturePage(chatPage, 'desktop', 'chat-page.png');
       await chatPage.close();
 
       // ----------------------------------------------------
       // Section B: Mobile Page Screenshots (390x844)
       // ----------------------------------------------------
-      console.log('📸 Capturing mobile pages (390x844)...');
+      console.log(`📸 [${colorScheme}] Capturing mobile pages (390x844)...`);
 
       // Mobile Login
       const mobileLoginPage = await browser.newPage({
@@ -1114,12 +997,7 @@ async function generateScreenshots() {
       await mobileLoginPage.goto(`${baseUrl}/login`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobileLoginPage);
       await mobileLoginPage.waitForSelector('.login .card');
-      await mobileLoginPage.screenshot({
-        path: path.join(pagesDir, 'login-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/login-page-mobile.png');
-      console.log('  ✓ pages/login-page-mobile.png');
+      await capturePage(mobileLoginPage, 'mobile', 'login-page.png');
 
       // Mobile Sign Up Page
       await mobileLoginPage.fill('#phone', '+15559990001');
@@ -1130,12 +1008,7 @@ async function generateScreenshots() {
       await mobileLoginPage.waitForURL('**/signup');
       await mobileLoginPage.waitForSelector('#firstName');
       await applyDeterministicStyles(mobileLoginPage);
-      await mobileLoginPage.screenshot({
-        path: path.join(pagesDir, 'signup-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/signup-page-mobile.png');
-      console.log('  ✓ pages/signup-page-mobile.png');
+      await capturePage(mobileLoginPage, 'mobile', 'signup-page.png');
       await mobileLoginPage.close();
 
       // Mobile Dashboard, Bank Accounts, Profile, and Chat
@@ -1150,42 +1023,22 @@ async function generateScreenshots() {
       await mobilePage.goto(`${baseUrl}/dashboard`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.net-worth-card');
-      await mobilePage.screenshot({
-        path: path.join(pagesDir, 'dashboard-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/dashboard-page-mobile.png');
-      console.log('  ✓ pages/dashboard-page-mobile.png');
+      await capturePage(mobilePage, 'mobile', 'dashboard-page.png');
 
       await mobilePage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.enrollment-card');
-      await mobilePage.screenshot({
-        path: path.join(pagesDir, 'bank-accounts-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/bank-accounts-page-mobile.png');
-      console.log('  ✓ pages/bank-accounts-page-mobile.png');
+      await capturePage(mobilePage, 'mobile', 'bank-accounts-page.png');
 
       await mobilePage.goto(`${baseUrl}/profile`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.profile-card');
-      await mobilePage.screenshot({
-        path: path.join(pagesDir, 'profile-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/profile-page-mobile.png');
-      console.log('  ✓ pages/profile-page-mobile.png');
+      await capturePage(mobilePage, 'mobile', 'profile-page.png');
 
       await mobilePage.goto(`${baseUrl}/chat`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.chat-card');
-      await mobilePage.screenshot({
-        path: path.join(pagesDir, 'chat-page-mobile.png'),
-        fullPage: true,
-      });
-      savedFiles.push('screenshots/pages/chat-page-mobile.png');
-      console.log('  ✓ pages/chat-page-mobile.png');
+      await capturePage(mobilePage, 'mobile', 'chat-page.png');
 
       await mobilePage.close();
     }
