@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/PostHog/posthog/master/hog/posthog.schema.json",
+  "host": "https://us.posthog.com",
+  "projectId": 782688,
+  "errorTracking": {
+    "release": {
+      "name": "budget-app-web"
+    },
+    "sources": [
+      {
+        "path": "dist/client/browser"
+      }
+    ]
+  }
+}

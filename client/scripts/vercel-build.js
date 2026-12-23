@@ -69,14 +69,25 @@ function resolveAngularBuildConfig() {
 }
 
 function main() {
+  const clientDir = path.resolve(__dirname, '..');
   const config = resolveAngularBuildConfig();
   console.log(
     `[vercel-build] Resolved environment="${config}" (ENV=${process.env.ENV || process.env.env || 'unset'}, VERCEL_ENV=${process.env.VERCEL_ENV || 'unset'})`
   );
   execSync(`npx ng build --configuration ${config}`, {
-    cwd: path.resolve(__dirname, '..'),
+    cwd: clientDir,
     stdio: 'inherit',
   });
+
+  if (process.env.HOG_PERSONAL_API_KEY) {
+    console.log('[vercel-build] Injecting and uploading source maps to PostHog...');
+    execSync('npx hog error-tracking process ./dist/client/browser --delete-after', {
+      cwd: clientDir,
+      stdio: 'inherit',
+    });
+  } else {
+    console.log('[vercel-build] Skipping PostHog source map upload (HOG_PERSONAL_API_KEY not set)');
+  }
 }
 
 if (require.main === module) {
