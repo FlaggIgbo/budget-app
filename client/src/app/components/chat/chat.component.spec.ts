@@ -22,7 +22,7 @@ describe('ChatComponent', () => {
             askQuestion: (q: string) =>
               of({
                 todo: true,
-                geminiConfigured: false,
+                ollamaConfigured: false,
                 question: q,
                 reply: 'Stub budgeting response',
                 contextSummary: {

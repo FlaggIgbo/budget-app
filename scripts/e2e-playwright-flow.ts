@@ -153,8 +153,8 @@ async function startRealApiServer(
       WEBAUTHN_RP_ID: 'localhost',
       WEBAUTHN_ORIGIN: spaOrigin,
       PLAID_ENV: 'sandbox',
-      // Force stub LLM response in E2E even if developer has a local GEMINI_API_KEY
-      GEMINI_API_KEY: '',
+      // Force local/stub LLM behavior in E2E even if developer has a local OLLAMA_API_KEY
+      OLLAMA_API_KEY: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

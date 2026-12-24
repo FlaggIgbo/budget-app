@@ -83,7 +83,6 @@ function getEnvConfig() {
     statementsBucket: process.env.STATEMENTS_BUCKET || 'budget-statements',
     s3Endpoint: process.env.S3_ENDPOINT || 'http://localhost:9000',
     cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
-    geminiApiKey: process.env.GEMINI_API_KEY || '',
     ollamaApiKey: (process.env.OLLAMA_API_KEY || '').trim(),
     ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, ''),
     ollamaModel: (process.env.OLLAMA_MODEL || '').trim(),
