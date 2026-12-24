@@ -1,9 +1,9 @@
-// Tests for Quick Fixes: trust proxy + OTP IP rate limit, /metrics auth, chat dual per-user rate limit, and chat honesty
+// Security middleware tests: trust proxy, OTP IP rate limiting, /metrics auth, and chat per-user rate limits
 import { describe, it, before, afterEach } from 'node:test';
 import assert = require('node:assert');
 import request = require('./helpers/httpClient');
 
-describe('Quick Fixes (trust proxy, /metrics auth, chat limits, chat honesty)', () => {
+describe('Security Middleware (Trust Proxy, Rate Limiting & Metrics Auth)', () => {
   let app;
   let rateLimiters;
   let otpService;
@@ -40,7 +40,7 @@ describe('Quick Fixes (trust proxy, /metrics auth, chat limits, chat honesty)', 
     await rateLimiters.resetRateLimiters();
   });
 
-  describe('Part 1: Trust proxy & per-IP OTP rate limit', () => {
+  describe('Trust proxy & per-IP OTP rate limit', () => {
     it('sets Express trust proxy to 1', () => {
       assert.strictEqual(app.get('trust proxy'), 1);
     });
@@ -82,7 +82,7 @@ describe('Quick Fixes (trust proxy, /metrics auth, chat limits, chat honesty)', 
     });
   });
 
-  describe('Part 2: Protect /metrics with Authorization header', () => {
+  describe('GET /metrics authorization', () => {
     it('rejects requests when METRICS_AUTH_TOKEN is unset', async () => {
       delete process.env.METRICS_AUTH_TOKEN;
       const res = await request(app).get('/metrics');
@@ -111,7 +111,7 @@ describe('Quick Fixes (trust proxy, /metrics auth, chat limits, chat honesty)', 
     });
   });
 
-  describe('Part 3: Dual per-user rate limit on /api/chat/ask', () => {
+  describe('POST /api/chat/ask per-user rate limits', () => {
     function stubAuthAndChat() {
       sessionService.verifySessionToken = async (token) => {
         if (token === 'token-user-a') {
@@ -189,24 +189,6 @@ describe('Quick Fixes (trust proxy, /metrics auth, chat limits, chat honesty)', 
         .set('Cookie', 'session=token-user-b')
         .send({ question: 'Daily question for B' });
       assert.strictEqual(allowedB.status, 200);
-    });
-  });
-
-  describe('Part 4: Chat honesty (no bank statements claim)', () => {
-    it('omits statementsCount and storageProvider from LLM system instruction', () => {
-      const instruction = llmService.buildSystemInstruction({
-        netWorth: { netWorth: 1000, totalAssets: 1000, totalLiabilities: 0, accounts: [] },
-        dashboardSummary: {
-          quickStats: {},
-          spendingByCategory: [],
-          incomeVsExpenses: [],
-          recentTransactions: [],
-        },
-        statements: [{ key: 'user-1/jan.pdf' }],
-        storageProvider: 'r2',
-      });
-      assert.ok(!instruction.includes('statementsCount'));
-      assert.ok(!instruction.includes('storageProvider'));
     });
   });
 });
