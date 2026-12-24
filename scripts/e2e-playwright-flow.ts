@@ -153,8 +153,8 @@ async function startRealApiServer(
       WEBAUTHN_RP_ID: 'localhost',
       WEBAUTHN_ORIGIN: spaOrigin,
       PLAID_ENV: 'sandbox',
-      // Force stub LLM response in E2E even if developer has a local GEMINI_API_KEY
-      GEMINI_API_KEY: '',
+      // Force local/stub LLM behavior in E2E even if developer has a local OLLAMA_API_KEY
+      OLLAMA_API_KEY: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -664,7 +664,7 @@ async function runE2EForProfile(
     await page.waitForSelector('.context-card');
 
     const chatText = await page.textContent('.chat-card');
-    if (!chatText?.includes('$14850.75')) {
+    if (!chatText || !/\$14,?850\.75/.test(chatText)) {
       throw new Error('Expected LLM assistant response with net worth context');
     }
     console.log('   ✅ AI Financial Assistant Chat page verified');

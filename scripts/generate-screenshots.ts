@@ -578,7 +578,7 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
         contentType: 'application/json',
         body: JSON.stringify({
           todo: true,
-          geminiConfigured: false,
+          ollamaConfigured: false,
           question: 'How should I budget?',
           reply:
             '[LLM Assistant Stub] Based on your PostgreSQL & MINIO statement data: your current net worth is $14850.75, with $6450.00 in monthly income and $3490.25 in monthly expenses (top spending category: Rent And Utilities).',
