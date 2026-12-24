@@ -2,7 +2,8 @@ import llmService = require('../services/ai/llm.service');
 
 // ============================================================================
 // CHAT CONTROLLER (LLM FINANCIAL ASSISTANT ENDPOINTS)
-// Answers user questions about their finances using PostgreSQL + MinIO/R2 data
+// Answers user questions about their finances using PostgreSQL data
+// TODO: re-enable MinIO/R2 bank statements once statement contents are parsed
 // ============================================================================
 
 // POST /api/chat/ask -> Ask the financial assistant a question (e.g., "How should I budget?")

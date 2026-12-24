@@ -8,8 +8,12 @@ import pushServiceModule = require('./push_service');
 const { pushService } = pushServiceModule;
 import metricsService = require('./services/infrastructure/metrics.service');
 import requestLogger = require('./middleware/requestLogger');
+import requireMetricsAuth = require('./middleware/requireMetricsAuth');
 
 const app = express();
+
+// Trust the single reverse proxy hop (e.g., Render) so req.ip reflects the real client IP
+app.set('trust proxy', 1);
 
 // Native cookie header parser (replaces cookie-parser)
 app.use((req, _res, next) => {
@@ -76,8 +80,8 @@ app.use((req, res, next) => {
   return next();
 });
 
-// Prometheus metrics scrape endpoint (for local SRE / Grafana + k6 load tests)
-app.get('/metrics', async (_req, res, next) => {
+// Prometheus metrics scrape endpoint (protected by Authorization: Bearer <METRICS_AUTH_TOKEN>)
+app.get('/metrics', requireMetricsAuth, async (_req, res, next) => {
   try {
     res.setHeader('Content-Type', metricsService.getContentType());
     res.end(await metricsService.getMetricsOutput());
