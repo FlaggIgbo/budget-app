@@ -664,7 +664,7 @@ async function runE2EForProfile(
     await page.waitForSelector('.context-card');
 
     const chatText = await page.textContent('.chat-card');
-    if (!chatText?.includes('$14850.75')) {
+    if (!chatText || !/\$14,?850\.75/.test(chatText)) {
       throw new Error('Expected LLM assistant response with net worth context');
     }
     console.log('   ✅ AI Financial Assistant Chat page verified');
