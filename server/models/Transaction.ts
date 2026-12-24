@@ -40,6 +40,16 @@ export = (sequelize) => {
         type: DataTypes.STRING,
         allowNull: false,
       },
+      rawDescription: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        field: 'raw_description',
+      },
+      plaidMerchantName: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        field: 'plaid_merchant_name',
+      },
       amount: {
         type: DataTypes.DECIMAL(12, 2),
         allowNull: false,
@@ -47,7 +57,38 @@ export = (sequelize) => {
       },
       category: {
         type: DataTypes.STRING,
-        defaultValue: 'Uncategorized',
+        defaultValue: 'Other',
+      },
+      plaidCategory: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        field: 'plaid_category',
+      },
+      plaidDetailedCategory: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        field: 'plaid_detailed_category',
+      },
+      location: {
+        type: DataTypes.JSONB,
+        allowNull: true,
+      },
+      pending: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      categorySource: {
+        type: DataTypes.STRING(16),
+        allowNull: false,
+        defaultValue: 'plaid',
+        field: 'category_source',
+      },
+      descriptionSource: {
+        type: DataTypes.STRING(16),
+        allowNull: false,
+        defaultValue: 'plaid',
+        field: 'description_source',
       },
       accountName: {
         type: DataTypes.STRING,
