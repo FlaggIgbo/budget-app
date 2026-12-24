@@ -10,7 +10,10 @@ import pushServiceModule = require('./push_service');
 import posthogAi = require('./services/infrastructure/posthog-ai.service');
 import posthogErrors = require('./services/infrastructure/posthog-errors.service');
 import posthogLogs = require('./services/infrastructure/posthog-logs.service');
-import { ensureTransactionColumns } from './services/infrastructure/transaction-schema';
+import {
+  backfillLegacyTransactions,
+  ensureTransactionColumns,
+} from './services/infrastructure/transaction-schema';
 const { pushQueue } = pushServiceModule;
 
 // Ensure existing users tables gain passkey columns cleanly without destructive sync
@@ -57,6 +60,7 @@ db.sequelize
   .sync()
   .then(() => ensurePasskeyColumns())
   .then(() => ensureTransactionColumns(db.sequelize))
+  .then(() => backfillLegacyTransactions(db.Transaction))
   .then(async () => {
     console.log('Database synced.');
     posthogLogs.emit('info', 'database_ready');
