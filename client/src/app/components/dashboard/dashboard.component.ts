@@ -1792,7 +1792,7 @@ export class DashboardComponent implements OnInit {
   }
 
   effectiveCategory(txn: StoredTransaction): string {
-    return this.categoryOverrides()[txn.id] ?? txn.category ?? 'Uncategorized';
+    return this.categoryOverrides()[txn.id] ?? txn.category ?? 'Other';
   }
 
   openTransactionDetail(txn: StoredTransaction) {
