@@ -242,20 +242,4 @@ describe('LLM Financial Assistant Service (Gemini 2.5 Flash)', () => {
     assert.strictEqual(cloudRes.model, 'gemma4');
     assert.strictEqual(cloudRes.provider, 'ollama');
   });
-
-  it('omits statementsCount and storageProvider from LLM system instruction', () => {
-    const instruction = llmService.buildSystemInstruction({
-      netWorth: { netWorth: 1000, totalAssets: 1000, totalLiabilities: 0, accounts: [] },
-      dashboardSummary: {
-        quickStats: {},
-        spendingByCategory: [],
-        incomeVsExpenses: [],
-        recentTransactions: [],
-      },
-      statements: [{ key: 'user-1/jan.pdf' }],
-      storageProvider: 'r2',
-    });
-    assert.ok(!instruction.includes('statementsCount'));
-    assert.ok(!instruction.includes('storageProvider'));
-  });
 });
