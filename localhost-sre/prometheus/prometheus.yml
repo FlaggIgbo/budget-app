@@ -9,6 +9,8 @@ scrape_configs:
           - localhost:9090
 
   # Budget App Express API running on host port 4000
+  # Note: /metrics requires `Authorization: Bearer <METRICS_AUTH_TOKEN>`.
+  # Configure `authorization: { credentials: "<your-METRICS_AUTH_TOKEN>" }` below when scraping locally.
   - job_name: budget-app-api
     metrics_path: /metrics
     scrape_interval: 5s

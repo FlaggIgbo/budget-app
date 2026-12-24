@@ -267,7 +267,7 @@ describe('Auth API (Phone OTP, Passkey WebAuthn, Signup Flow, Redis 1h Sessions,
     await db.sequelize.sync({ force: true });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     delete process.env.ENV;
     delete process.env.env;
     delete process.env.VERCEL_ENV;
@@ -277,6 +277,7 @@ describe('Auth API (Phone OTP, Passkey WebAuthn, Signup Flow, Redis 1h Sessions,
     sentSmsMessages = [];
     fakeRedisStore.clear();
     mockAmqp.reset();
+    await require('../middleware/rateLimiters').resetRateLimiters();
   });
 
   describe('POST /api/otp/request (Phone-only Login)', () => {

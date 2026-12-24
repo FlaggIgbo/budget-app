@@ -33,7 +33,8 @@ export interface ChatAskResponse {
 // ============================================================================
 // CHAT SERVICE (LLM FINANCIAL ASSISTANT)
 // Sends user budgeting & finance questions to the backend LLM service, which
-// combines PostgreSQL account/transaction data with MinIO/R2 bank statements.
+// uses PostgreSQL account/transaction data.
+// TODO: re-enable MinIO/R2 bank statements once statement contents are parsed.
 // ============================================================================
 @Injectable({ providedIn: 'root' })
 export class ChatService {

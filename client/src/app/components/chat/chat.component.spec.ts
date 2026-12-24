@@ -58,6 +58,10 @@ describe('ChatComponent', () => {
   it('should render AI Financial Assistant header', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('AI Financial Assistant');
+    expect(compiled.querySelector('.subtitle')?.textContent?.toLowerCase()).not.toContain(
+      'statement'
+    );
+    expect(component.messages()[0].content.toLowerCase()).not.toContain('statement');
   });
 
   it('should send a question and append assistant response', () => {

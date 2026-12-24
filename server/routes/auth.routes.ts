@@ -1,9 +1,11 @@
 import controller = require('../controllers/auth.controller');
 import requireAuth = require('../middleware/requireAuth');
+import rateLimiters = require('../middleware/rateLimiters');
+const { otpIpRateLimiter } = rateLimiters;
 
 // Authentication, Passkey (WebAuthn), OTP sign-in, and new-user signup routes
 export = (app) => {
-  app.post(['/api/otp/request', '/otp/request'], controller.requestOtp);
+  app.post(['/api/otp/request', '/otp/request'], otpIpRateLimiter, controller.requestOtp);
   app.post(['/api/otp/verify', '/otp/verify'], controller.verifyOtp);
   app.post('/api/auth/passkey/login/options', controller.getPasskeyLoginOptions);
   app.post('/api/auth/passkey/login/verify', controller.verifyPasskeyLogin);

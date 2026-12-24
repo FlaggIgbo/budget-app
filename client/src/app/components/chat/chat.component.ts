@@ -44,8 +44,8 @@ import { PostHogService } from '../../services/posthog.service';
         <div class="header-text">
           <h1>AI Financial Assistant</h1>
           <p class="subtitle">
-            Ask questions about your budget, spending categories, net worth, and stored bank
-            statements
+            Ask questions about your budget, spending categories, and net worth
+            <!-- TODO: re-enable once bank statement contents are passed to the LLM: , and stored bank statements -->
           </p>
         </div>
       </header>
@@ -85,10 +85,12 @@ import { PostHogService } from '../../services/posthog.service';
               <span class="metric-label">Top Category</span>
               <span class="metric-val">{{ ctx.topCategory }}</span>
             </div>
+            <!-- TODO: re-enable once bank statement contents are passed to the LLM
             <div class="metric-pill">
               <span class="metric-label">Statements ({{ ctx.storageProvider | uppercase }})</span>
               <span class="metric-val">{{ ctx.statementsCount }} files</span>
             </div>
+            -->
           </div>
         </mat-card>
       }
@@ -517,7 +519,9 @@ export class ChatComponent {
     {
       role: 'assistant',
       content:
-        'Hi! I can analyze your linked Plaid accounts, PostgreSQL transactions, and bank statements stored in R2 / MinIO. Try asking "How should I budget?" below.',
+        // TODO: re-enable bank statements mention once statement contents are passed to the LLM
+        // 'Hi! I can analyze your linked Plaid accounts, PostgreSQL transactions, and bank statements stored in R2 / MinIO. Try asking "How should I budget?" below.',
+        'Hi! I can analyze your linked Plaid accounts and transactions. Try asking "How should I budget?" below.',
       timestamp: '2026-11-17T12:00:00.000Z',
     },
   ]);

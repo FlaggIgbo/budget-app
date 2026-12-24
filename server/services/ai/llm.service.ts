@@ -10,9 +10,10 @@ import posthogAi = require('../infrastructure/posthog-ai.service');
 // ============================================================================
 // LLM FINANCIAL ASSISTANT SERVICE (GEMINI 2.5 FLASH)
 // Answers user questions about their finances (e.g., "How should I budget?")
-// by combining structured PostgreSQL data (accounts, balances, transactions)
-// with bank statements stored in MinIO / Cloudflare R2, using native `fetch()`
-// against the Gemini HTTPS REST API (no third-party AI SDK).
+// using structured PostgreSQL data (accounts, balances, transactions) and
+// native `fetch()` against the Gemini HTTPS REST API (no third-party AI SDK).
+// TODO: re-enable bank statements from MinIO / Cloudflare R2 once statement
+// contents are parsed and passed to the LLM.
 // ============================================================================
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -95,7 +96,8 @@ function buildSystemInstruction(context: Record<string, any>): string {
   const recentTransactions = Array.isArray(context.dashboardSummary?.recentTransactions)
     ? context.dashboardSummary.recentTransactions.slice(0, 15)
     : [];
-  const statements = Array.isArray(context.statements) ? context.statements : [];
+  // TODO: re-enable once bank statement contents are passed to the LLM
+  // const statements = Array.isArray(context.statements) ? context.statements : [];
 
   const financialSnapshot = {
     netWorth: {
@@ -119,8 +121,9 @@ function buildSystemInstruction(context: Record<string, any>): string {
       category: txn.category,
       account: txn.accountName,
     })),
-    statementsCount: statements.length,
-    storageProvider: context.storageProvider,
+    // TODO: re-enable once bank statement contents are passed to the LLM
+    // statementsCount: statements.length,
+    // storageProvider: context.storageProvider,
   };
 
   return [
@@ -351,7 +354,9 @@ async function askFinancialAssistant(
       model,
       question: trimmedQuestion,
       reply:
-        `[LLM Assistant Stub] Based on your PostgreSQL & ${context.storageProvider.toUpperCase()} statement data: ` +
+        // TODO: re-enable statement mention once bank statement contents are passed to the LLM
+        // `[LLM Assistant Stub] Based on your PostgreSQL & ${context.storageProvider.toUpperCase()} statement data: ` +
+        `[LLM Assistant Stub] Based on your PostgreSQL account and transaction data: ` +
         `your current net worth is $${netWorthVal.toFixed(2)}, with $${monthlyIncome.toFixed(2)} in monthly income ` +
         `and $${monthlyExpenses.toFixed(2)} in monthly expenses (top spending category: ${topCategory}). ` +
         `Configure GEMINI_API_KEY (production) or Ollama (local/lower envs) to enable live AI responses for: "${trimmedQuestion}"`,
