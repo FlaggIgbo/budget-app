@@ -1,8 +1,14 @@
 import { rateLimit, MemoryStore, ipKeyGenerator, MINUTE, DAY } from 'express-rate-limit';
+import envConfigModule = require('../config/env.config');
+const { shouldEnforceRateLimits } = envConfigModule;
 
 const otpIpStore = new MemoryStore();
 const chatMinuteStore = new MemoryStore();
 const chatDailyStore = new MemoryStore();
+
+function skipInNonProd(): boolean {
+  return !shouldEnforceRateLimits();
+}
 
 function computeRetryAfterSeconds(req, fallbackMs: number): number {
   const resetTime = req.rateLimit?.resetTime;
@@ -30,6 +36,7 @@ const otpIpRateLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   store: otpIpStore,
+  skip: skipInNonProd,
   handler: (req, res) => {
     res.setHeader('Retry-After', String(computeRetryAfterSeconds(req, OTP_IP_WINDOW_MS)));
     res.status(429).json({
@@ -47,6 +54,7 @@ const chatMinuteRateLimiter = rateLimit({
   legacyHeaders: false,
   store: chatMinuteStore,
   keyGenerator: getChatUserKey,
+  skip: skipInNonProd,
   handler: (req, res) => {
     res.setHeader('Retry-After', String(computeRetryAfterSeconds(req, CHAT_MINUTE_WINDOW_MS)));
     res.status(429).json({
@@ -63,6 +71,7 @@ const chatDailyRateLimiter = rateLimit({
   legacyHeaders: false,
   store: chatDailyStore,
   keyGenerator: getChatUserKey,
+  skip: skipInNonProd,
   handler: (req, res) => {
     res.setHeader('Retry-After', String(computeRetryAfterSeconds(req, CHAT_DAILY_WINDOW_MS)));
     res.status(429).json({

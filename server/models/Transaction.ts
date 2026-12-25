@@ -33,7 +33,7 @@ export = (sequelize) => {
         references: { model: 'users', key: 'id' },
       },
       date: {
-        type: DataTypes.STRING(10),
+        type: DataTypes.DATEONLY,
         allowNull: false,
       },
       description: {
@@ -103,10 +103,16 @@ export = (sequelize) => {
       tableName: 'transactions',
       underscored: true,
       indexes: [
-        { fields: ['user_id'] },
+        {
+          name: 'transactions_user_id_date_id_idx',
+          fields: [
+            { name: 'user_id' },
+            { name: 'date', order: 'DESC' },
+            { name: 'id', order: 'DESC' },
+          ],
+        },
         { fields: ['account_id'] },
         { fields: ['enrollment_id'] },
-        { fields: ['date'] },
         { fields: ['transaction_id'], unique: true },
       ],
     }
