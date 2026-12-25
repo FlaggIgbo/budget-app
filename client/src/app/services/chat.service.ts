@@ -19,7 +19,7 @@ export interface ChatContextSummary {
 
 export interface ChatAskResponse {
   todo?: boolean;
-  geminiConfigured?: boolean;
+  ollamaConfigured?: boolean;
   model?: string;
   question?: string;
   reply?: string;
@@ -48,6 +48,6 @@ export class ChatService {
     });
   }
 
-  // TODO: Add streaming SSE/WebSocket method (`streamQuestion`) once Gemini streaming
+  // TODO: Add streaming SSE/WebSocket method (`streamQuestion`) once Ollama streaming
   // is enabled on the backend for real-time token-by-token responses.
 }
