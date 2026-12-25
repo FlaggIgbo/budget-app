@@ -424,6 +424,10 @@ async function runE2EForProfile(
       throw new Error(`Expected Net Worth $14,850.75, got: ${netWorthText}`);
     }
 
+    // Dashboard summary loads independently of net worth, so wait for rows before counting
+    await page.waitForFunction(() => document.querySelectorAll('.ledger-row').length >= 3, null, {
+      timeout: 15000,
+    });
     const txnCount = await page.locator('.ledger-row').count();
     console.log(`   Recent Transactions displayed: ${txnCount}`);
     if (txnCount < 3) {

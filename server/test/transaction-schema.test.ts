@@ -1,12 +1,13 @@
-import { describe, it } from 'node:test';
+import { describe, it, before } from 'node:test';
 import assert = require('node:assert');
 import db = require('../models');
-import {
-  ensureTransactionColumns,
-  TRANSACTION_COLUMNS_TO_ENSURE,
-} from '../services/infrastructure/transaction-schema';
+import { getMigrationStatus, runMigrations } from '../services/infrastructure/migration-runner';
 
-describe('Transaction schema & non-destructive column migration', () => {
+describe('Transaction schema & Umzug versioned migrations', () => {
+  before(async () => {
+    process.env.NODE_ENV = 'test';
+  });
+
   it('defines raw Plaid, location, pending, and provenance columns on Transaction model', () => {
     const attrs = db.Transaction.getAttributes();
 
@@ -24,38 +25,45 @@ describe('Transaction schema & non-destructive column migration', () => {
     assert.strictEqual(attrs.category.defaultValue, 'Other');
   });
 
-  it('adds only missing columns on existing transactions tables (idempotent)', async () => {
-    const addedCalls: Array<{ table: string; name: string }> = [];
-    const existingColumns: Record<string, object> = {
-      id: {},
-      transaction_id: {},
-      raw_description: {},
-      pending: {},
-    };
+  it('applies initial schema migration idempotently and tracks it in SequelizeMeta', async () => {
+    // Drop SequelizeMeta + tables to verify clean migration from scratch
+    await db.sequelize.query(`
+      DROP TABLE IF EXISTS "SequelizeMeta" CASCADE;
+      DROP TABLE IF EXISTS "outbox_events" CASCADE;
+      DROP TABLE IF EXISTS "push_subscriptions" CASCADE;
+      DROP TABLE IF EXISTS "transactions" CASCADE;
+      DROP TABLE IF EXISTS "accounts" CASCADE;
+      DROP TABLE IF EXISTS "enrollments" CASCADE;
+      DROP TABLE IF EXISTS "users" CASCADE;
+    `);
 
-    const fakeSequelize: any = {
-      getQueryInterface: () => ({
-        describeTable: async (table: string) => {
-          assert.strictEqual(table, 'transactions');
-          return existingColumns;
-        },
-        addColumn: async (table: string, name: string) => {
-          addedCalls.push({ table, name });
-          existingColumns[name] = {};
-        },
-      }),
-    };
+    const firstRun = await runMigrations(db.sequelize);
+    assert.ok(firstRun.length >= 1, 'expected at least the initial schema migration to run');
+    assert.strictEqual(firstRun[0].name, '00000000000000-initial-schema.ts');
 
-    const firstRun = await ensureTransactionColumns(fakeSequelize);
-    assert.strictEqual(firstRun.length, TRANSACTION_COLUMNS_TO_ENSURE.length - 2);
-    assert.ok(!firstRun.includes('raw_description'));
-    assert.ok(!firstRun.includes('pending'));
-    assert.ok(firstRun.includes('category_source'));
-    assert.ok(firstRun.includes('description_source'));
-    assert.ok(firstRun.includes('location'));
+    const status = await getMigrationStatus(db.sequelize);
+    assert.ok(status.executed.includes('00000000000000-initial-schema.ts'));
+    assert.deepStrictEqual(status.pending, []);
 
-    const secondRun = await ensureTransactionColumns(fakeSequelize);
+    // Verify passkey columns on users and raw Plaid/provenance columns on transactions
+    const queryInterface = db.sequelize.getQueryInterface();
+    const userCols = await queryInterface.describeTable('users');
+    assert.ok(userCols.passkey_credential_id);
+    assert.ok(userCols.passkey_public_key);
+    assert.ok(userCols.passkey_counter);
+
+    const txnCols = await queryInterface.describeTable('transactions');
+    assert.ok(txnCols.raw_description);
+    assert.ok(txnCols.plaid_merchant_name);
+    assert.ok(txnCols.plaid_category);
+    assert.ok(txnCols.plaid_detailed_category);
+    assert.ok(txnCols.location);
+    assert.ok(txnCols.pending);
+    assert.ok(txnCols.category_source);
+    assert.ok(txnCols.description_source);
+
+    // Re-running migrations is a no-op
+    const secondRun = await runMigrations(db.sequelize);
     assert.deepStrictEqual(secondRun, []);
-    assert.strictEqual(addedCalls.length, firstRun.length);
   });
 });
