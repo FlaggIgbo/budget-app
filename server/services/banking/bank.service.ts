@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import db = require('../../models');
 import bankAdapter = require('./plaid.adapter');
 import secretsVault = require('./secrets.vault');
@@ -362,140 +362,161 @@ async function getNetWorth(userId) {
   };
 }
 
-// Compute monthly dashboard summary from persisted transactions in PostgreSQL
-async function getDashboardSummary(userId, monthsBack = 3) {
-  const storedTransactions = await db.Transaction.findAll({
-    where: { userId },
-  });
+function formatLocalDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
+// Compute monthly dashboard summary using PostgreSQL SQL aggregation (DATE_TRUNC + FILTER)
+// YTD is defined as Jan 1 of the current calendar year through today (DATE_TRUNC('year', CURRENT_DATE)).
+async function getDashboardSummary(userId, monthsBack = 3) {
   const now = new Date();
   const startDate = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
   const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const startStr = startDate.toISOString().slice(0, 10);
-  const endStr = endDate.toISOString().slice(0, 10);
+  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
 
-  // Step 1: Filter transactions within the requested date window
-  const allTransactions = [];
-  for (let i = 0; i < storedTransactions.length; i++) {
-    const t = storedTransactions[i];
-    if (t.date >= startStr && t.date <= endStr) {
-      allTransactions.push(t);
-    }
-  }
+  const startStr = formatLocalDate(startDate);
+  const endStr = formatLocalDate(endDate);
+  const currentMonthStartStr = formatLocalDate(currentMonthStart);
+  const currentMonthEndStr = formatLocalDate(currentMonthEnd);
+  const lastMonthStartStr = formatLocalDate(lastMonthStart);
+  const lastMonthEndStr = formatLocalDate(lastMonthEnd);
 
-  // Step 2: Group income and expenses by month
-  const incomeByMonth = {};
-  const expensesByMonth = {};
+  const [monthlyRows, quickStatsRows, categoryRows, recentRows] = await Promise.all([
+    // 1. Monthly income vs expenses for the requested N-month chart window
+    db.sequelize.query(
+      `
+      SELECT
+        TO_CHAR(DATE_TRUNC('month', "date"), 'YYYY-MM') AS "month",
+        COALESCE(SUM("amount") FILTER (WHERE "amount" > 0), 0) AS "income",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "amount" < 0), 0) AS "expenses"
+      FROM "transactions"
+      WHERE "user_id" = :userId
+        AND "date" >= :startDate
+        AND "date" <= :endDate
+      GROUP BY DATE_TRUNC('month', "date")
+      ORDER BY DATE_TRUNC('month', "date") ASC
+      `,
+      {
+        replacements: { userId, startDate: startStr, endDate: endStr },
+        type: QueryTypes.SELECT,
+      }
+    ) as Promise<Array<{ month: string; income: string; expenses: string }>>,
 
-  for (let i = 0; i < allTransactions.length; i++) {
-    const t = allTransactions[i];
-    const amount = parseFloat(t.amount) || 0;
-    const month = (t.date || '').slice(0, 7);
+    // 2. Single-pass conditional aggregation for this month, last month, and calendar YTD (Jan 1..today)
+    db.sequelize.query(
+      `
+      SELECT
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND "amount" > 0), 0) AS "thisMonthIncome",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND "amount" < 0), 0) AS "thisMonthExpenses",
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND "amount" > 0), 0) AS "lastMonthIncome",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND "amount" < 0), 0) AS "lastMonthExpenses",
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND "amount" > 0), 0) AS "ytdIncome",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND "amount" < 0), 0) AS "ytdExpenses"
+      FROM "transactions"
+      WHERE "user_id" = :userId
+        AND "date" >= LEAST(:lastMonthStart::date, DATE_TRUNC('year', CURRENT_DATE)::date)
+        AND "date" <= GREATEST(:currentMonthEnd::date, CURRENT_DATE)
+      `,
+      {
+        replacements: {
+          userId,
+          currentMonthStart: currentMonthStartStr,
+          currentMonthEnd: currentMonthEndStr,
+          lastMonthStart: lastMonthStartStr,
+          lastMonthEnd: lastMonthEndStr,
+        },
+        type: QueryTypes.SELECT,
+      }
+    ) as Promise<
+      Array<{
+        thisMonthIncome: string;
+        thisMonthExpenses: string;
+        lastMonthIncome: string;
+        lastMonthExpenses: string;
+        ytdIncome: string;
+        ytdExpenses: string;
+      }>
+    >,
 
-    if (!month) continue;
+    // 3. Spending by category for current month
+    db.sequelize.query(
+      `
+      SELECT
+        COALESCE(NULLIF("category", ''), 'Uncategorized') AS "category",
+        COALESCE(SUM(ABS("amount")), 0) AS "amount"
+      FROM "transactions"
+      WHERE "user_id" = :userId
+        AND "date" >= :currentMonthStart
+        AND "date" <= :currentMonthEnd
+        AND "amount" < 0
+      GROUP BY COALESCE(NULLIF("category", ''), 'Uncategorized')
+      ORDER BY "amount" DESC
+      `,
+      {
+        replacements: {
+          userId,
+          currentMonthStart: currentMonthStartStr,
+          currentMonthEnd: currentMonthEndStr,
+        },
+        type: QueryTypes.SELECT,
+      }
+    ) as Promise<Array<{ category: string; amount: string }>>,
 
-    if (amount > 0) {
-      incomeByMonth[month] = (incomeByMonth[month] || 0) + amount;
-    } else {
-      expensesByMonth[month] = (expensesByMonth[month] || 0) + Math.abs(amount);
-    }
-  }
+    // 4. Recent 50 transactions using the composite (user_id, date DESC, id DESC) index
+    db.Transaction.findAll({
+      where: {
+        userId,
+        date: { [Op.gte]: startStr, [Op.lte]: endStr },
+      },
+      order: [
+        ['date', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      limit: 50,
+    }),
+  ]);
 
-  const monthSet = new Set<string>();
-  for (const month of Object.keys(incomeByMonth)) {
-    monthSet.add(month);
-  }
-  for (const month of Object.keys(expensesByMonth)) {
-    monthSet.add(month);
-  }
-  const allMonths = Array.from(monthSet).sort();
+  const incomeVsExpenses = monthlyRows.map((row) => ({
+    month: row.month,
+    income: roundToCents(parseFloat(row.income) || 0),
+    expenses: roundToCents(parseFloat(row.expenses) || 0),
+  }));
 
-  const incomeVsExpenses = [];
-  for (let i = 0; i < allMonths.length; i++) {
-    const m = allMonths[i];
-    incomeVsExpenses.push({
-      month: m,
-      income: roundToCents(incomeByMonth[m] || 0),
-      expenses: roundToCents(expensesByMonth[m] || 0),
-    });
-  }
+  const spendingByCategory = categoryRows.map((row) => ({
+    category: row.category,
+    amount: roundToCents(parseFloat(row.amount) || 0),
+  }));
 
-  // Step 3: Calculate spending by category for current month (matching local startDate/endDate)
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const categoryTotals = {};
+  const recentTransactions = recentRows.map((t) => ({
+    id: t.transactionId,
+    enrollmentId: t.enrollmentId,
+    accountId: t.accountId,
+    date: t.date,
+    description: t.description,
+    amount: parseFloat(t.amount) || 0,
+    category: t.category || 'Uncategorized',
+    accountName: t.accountName,
+    institutionName: t.institutionName || null,
+  }));
 
-  for (let i = 0; i < allTransactions.length; i++) {
-    const t = allTransactions[i];
-    const month = (t.date || '').slice(0, 7);
-    if (month !== currentMonth) continue;
+  const stats = quickStatsRows[0];
+  const thisMonthIncome = parseFloat(stats?.thisMonthIncome) || 0;
+  const thisMonthExpenses = parseFloat(stats?.thisMonthExpenses) || 0;
+  const lastMonthIncome = parseFloat(stats?.lastMonthIncome) || 0;
+  const lastMonthExpenses = parseFloat(stats?.lastMonthExpenses) || 0;
+  const ytdIncome = parseFloat(stats?.ytdIncome) || 0;
+  const ytdExpenses = parseFloat(stats?.ytdExpenses) || 0;
 
-    const amount = parseFloat(t.amount) || 0;
-    if (amount >= 0) continue;
-
-    const category = t.category || 'Uncategorized';
-    categoryTotals[category] = (categoryTotals[category] || 0) + Math.abs(amount);
-  }
-
-  const spendingByCategory = [];
-  const catKeys = Object.keys(categoryTotals);
-  for (let i = 0; i < catKeys.length; i++) {
-    const cat = catKeys[i];
-    spendingByCategory.push({
-      category: cat,
-      amount: roundToCents(categoryTotals[cat]),
-    });
-  }
-  spendingByCategory.sort((a, b) => b.amount - a.amount);
-
-  // Step 4: Recent transactions (most recent 50 so per-institution filtering has plenty of items)
-  allTransactions.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const recentTransactions = [];
-  const maxRecent = Math.min(allTransactions.length, 50);
-
-  for (let i = 0; i < maxRecent; i++) {
-    const t = allTransactions[i];
-    recentTransactions.push({
-      id: t.transactionId,
-      enrollmentId: t.enrollmentId,
-      accountId: t.accountId,
-      date: t.date,
-      description: t.description,
-      amount: parseFloat(t.amount) || 0,
-      category: t.category || 'Uncategorized',
-      accountName: t.accountName,
-      institutionName: t.institutionName || null,
-    });
-  }
-
-  // Step 5: Quick stats (this month, last month, YTD)
-  const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonth = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
-  const thisYear = String(now.getFullYear());
-
-  const thisMonthIncome = incomeByMonth[currentMonth] || 0;
-  const thisMonthExpenses = expensesByMonth[currentMonth] || 0;
-  const lastMonthIncome = incomeByMonth[lastMonth] || 0;
-  const lastMonthExpenses = expensesByMonth[lastMonth] || 0;
-
-  let ytdIncome = 0;
-  let ytdExpenses = 0;
-  for (let i = 0; i < allMonths.length; i++) {
-    const m = allMonths[i];
-    if (m.startsWith(thisYear)) {
-      ytdIncome += incomeByMonth[m] || 0;
-      ytdExpenses += expensesByMonth[m] || 0;
-    }
-  }
-
-  let momIncomeChange = 0;
-  if (lastMonthIncome > 0) {
-    momIncomeChange = ((thisMonthIncome - lastMonthIncome) / lastMonthIncome) * 100;
-  }
-
-  let momExpensesChange = 0;
-  if (lastMonthExpenses > 0) {
-    momExpensesChange = ((thisMonthExpenses - lastMonthExpenses) / lastMonthExpenses) * 100;
-  }
+  const momIncomeChange =
+    lastMonthIncome > 0 ? ((thisMonthIncome - lastMonthIncome) / lastMonthIncome) * 100 : 0;
+  const momExpensesChange =
+    lastMonthExpenses > 0 ? ((thisMonthExpenses - lastMonthExpenses) / lastMonthExpenses) * 100 : 0;
 
   return {
     incomeVsExpenses,
