@@ -256,6 +256,63 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       institutionName: 'Chase',
     });
     assert.strictEqual(chaseTxns.length, 2);
+
+    // Verify SQL keyset cursor pagination walks deterministically without duplicates
+    const page1 = await bankService.listStoredTransactionsPage(testUser.id, {
+      institutionName: 'Chase',
+      limit: 1,
+    });
+    assert.strictEqual(page1.transactions.length, 1);
+    assert.strictEqual(page1.hasMore, true);
+    assert.ok(page1.nextCursor);
+    assert.strictEqual(page1.transactions[0].transactionId, 'txn_expense_1');
+
+    const page2 = await bankService.listStoredTransactionsPage(testUser.id, {
+      institutionName: 'Chase',
+      limit: 1,
+      cursor: page1.nextCursor,
+    });
+    assert.strictEqual(page2.transactions.length, 1);
+    assert.strictEqual(page2.hasMore, false);
+    assert.strictEqual(page2.nextCursor, null);
+    assert.strictEqual(page2.transactions[0].transactionId, 'txn_income_1');
+
+    // Verify SQL YTD starts Jan 1 of current calendar year (even outside monthsBack window)
+    // and excludes transactions from the previous calendar year
+    const thisYear = now.getFullYear();
+    await db.Transaction.create({
+      transactionId: 'txn_ytd_jan',
+      accountId: 'acc_checking_1',
+      enrollmentId: 'enr_1',
+      userId: testUser.id,
+      date: `${thisYear}-01-02`,
+      description: 'January Bonus',
+      amount: 500,
+      category: 'Income',
+      accountName: 'Everyday Checking',
+      institutionName: 'Chase',
+    });
+    await db.Transaction.create({
+      transactionId: 'txn_prev_year',
+      accountId: 'acc_checking_1',
+      enrollmentId: 'enr_1',
+      userId: testUser.id,
+      date: `${thisYear - 1}-12-28`,
+      description: 'Last Year Expense',
+      amount: -999,
+      category: 'Shopping',
+      accountName: 'Everyday Checking',
+      institutionName: 'Chase',
+    });
+
+    const ytdSummary = await bankService.getDashboardSummary(testUser.id, 1);
+    assert.strictEqual(ytdSummary.quickStats.ytdIncome, 3500);
+    assert.strictEqual(ytdSummary.quickStats.ytdExpenses, 150.75);
+
+    // Clean up extra YTD test rows so subsequent tests see the expected counts
+    await db.Transaction.destroy({
+      where: { transactionId: ['txn_ytd_jan', 'txn_prev_year'] },
+    });
   });
 
   it('verifies Plaid webhooks (ES256 JWT + SHA-256), triggers async RabbitMQ sync, and emits bank.sync.completed to Push queue', async () => {
