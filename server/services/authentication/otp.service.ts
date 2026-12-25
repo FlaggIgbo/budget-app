@@ -3,7 +3,7 @@ import crypto = require('crypto');
 import { createClient } from 'redis';
 import db = require('../../models');
 import envConfigModule = require('../../config/env.config');
-const { getAppEnvironment } = envConfigModule;
+const { getAppEnvironment, shouldEnforceRateLimits } = envConfigModule;
 import emailService = require('../communications/email.service');
 import smsService = require('../communications/sms.service');
 import sessionService = require('./session.service');
@@ -191,6 +191,10 @@ async function checkOtpRequestRateLimit(
   phone?: string | null,
   ip?: string | null
 ): Promise<ServiceResult | null> {
+  if (!shouldEnforceRateLimits()) {
+    return null;
+  }
+
   const normalizedIp = typeof ip === 'string' ? ip.trim() : '';
   if (normalizedIp) {
     const ipKey = getIpRateLimitKey(normalizedIp);

@@ -29,6 +29,10 @@ describe('Security Middleware (Trust Proxy, Rate Limiting & Metrics Auth)', () =
   });
 
   afterEach(async () => {
+    delete process.env.ENV;
+    delete process.env.env;
+    delete process.env.VERCEL_ENV;
+    process.env.NODE_ENV = 'test';
     if (originalMetricsToken === undefined) {
       delete process.env.METRICS_AUTH_TOKEN;
     } else {
@@ -79,6 +83,20 @@ describe('Security Middleware (Trust Proxy, Rate Limiting & Metrics Auth)', () =
         .send({ phone: '+15550000099' });
       assert.strictEqual(allowedB.status, 200);
       assert.strictEqual(seenIps[seenIps.length - 1], '198.51.100.20');
+    });
+
+    it('skips OTP IP rate limiting in development/preview environments', async () => {
+      process.env.ENV = 'development';
+      process.env.NODE_ENV = 'production';
+      otpService.requestOtp = async () => ({ message: 'Code sent' });
+
+      for (let i = 0; i < 12; i++) {
+        const res = await request(app)
+          .post('/api/otp/request')
+          .set('X-Forwarded-For', '203.0.113.50')
+          .send({ phone: '+15551234567' });
+        assert.strictEqual(res.status, 200);
+      }
     });
   });
 
@@ -189,6 +207,20 @@ describe('Security Middleware (Trust Proxy, Rate Limiting & Metrics Auth)', () =
         .set('Cookie', 'session=token-user-b')
         .send({ question: 'Daily question for B' });
       assert.strictEqual(allowedB.status, 200);
+    });
+
+    it('skips chat rate limiting in development/preview environments', async () => {
+      process.env.ENV = 'development';
+      process.env.NODE_ENV = 'development';
+      stubAuthAndChat();
+
+      for (let i = 0; i < 7; i++) {
+        const res = await request(app)
+          .post('/api/chat/ask')
+          .set('Cookie', 'session=token-user-a')
+          .send({ question: `Dev question ${i}` });
+        assert.strictEqual(res.status, 200);
+      }
     });
   });
 });
