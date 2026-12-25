@@ -22,7 +22,10 @@ import { AuthService } from '../../services/auth.service';
 import { OfflineQueueService } from '../../services/offline-queue.service';
 import { PostHogService } from '../../services/posthog.service';
 import { getAccountIcon, getCategoryIcon } from '../../utils/material-icons.util';
-import { TransactionDetailDialogComponent } from './transaction-detail-dialog.component';
+import {
+  TransactionDetailDialogComponent,
+  TransactionDetailResult,
+} from './transaction-detail-dialog.component';
 
 export interface InstitutionGroup {
   institutionName: string;
@@ -1511,7 +1514,7 @@ export class DashboardComponent implements OnInit {
   syncing = signal(false);
   lastSyncedAt = signal<Date | null>(null);
   collapsedInstitutions = signal<Set<string>>(new Set());
-  categoryOverrides = signal<Record<string, string>>({});
+  canonicalCategories = signal<string[]>([]);
 
   lastUpdatedLabel = computed(() => {
     const dt = this.lastSyncedAt();
@@ -1747,6 +1750,17 @@ export class DashboardComponent implements OnInit {
         this.summaryError.set(true);
       },
     });
+
+    this.bank.getCategories?.().subscribe({
+      next: (res) => {
+        if (Array.isArray(res?.categories)) {
+          this.canonicalCategories.set(res.categories);
+        }
+      },
+      error: () => {
+        // Keep existing categories if request fails
+      },
+    });
   }
 
   syncAll() {
@@ -1792,22 +1806,54 @@ export class DashboardComponent implements OnInit {
   }
 
   effectiveCategory(txn: StoredTransaction): string {
-    return this.categoryOverrides()[txn.id] ?? txn.category ?? 'Other';
+    return txn.category ?? 'Other';
   }
 
   openTransactionDetail(txn: StoredTransaction) {
+    const choices =
+      this.canonicalCategories().length > 0 ? this.canonicalCategories() : this.categoryOptions();
     const ref = this.dialog.open(TransactionDetailDialogComponent, {
       width: '440px',
       maxWidth: '92vw',
       data: {
         transaction: { ...txn, category: this.effectiveCategory(txn) },
-        categories: this.categoryOptions(),
+        categories: choices,
       },
     });
-    ref.afterClosed().subscribe((newCategory?: string) => {
-      if (newCategory && newCategory !== this.effectiveCategory(txn)) {
-        this.categoryOverrides.update((prev) => ({ ...prev, [txn.id]: newCategory }));
+    ref.afterClosed().subscribe((result?: TransactionDetailResult) => {
+      if (!result || txn.pending) {
+        return;
       }
+      const patch: { category?: string; description?: string } = {};
+      if (result.category && result.category !== this.effectiveCategory(txn)) {
+        patch.category = result.category;
+      }
+      if (result.description && result.description !== txn.description) {
+        patch.description = result.description;
+      }
+      if (!patch.category && !patch.description) {
+        return;
+      }
+
+      this.bank.updateTransaction?.(txn.id, patch).subscribe({
+        next: (updated) => {
+          this.summary.update((current) => {
+            if (!current) {
+              return current;
+            }
+            return {
+              ...current,
+              recentTransactions: current.recentTransactions.map((item) =>
+                item.id === txn.id ? { ...item, ...updated } : item
+              ),
+            };
+          });
+          this.loadDashboardData();
+        },
+        error: () => {
+          // Leave existing state unchanged on server rejection
+        },
+      });
     });
   }
 

@@ -36,10 +36,19 @@ export interface StoredTransaction {
   enrollmentId?: string;
   date: string;
   description: string;
+  rawDescription?: string | null;
   amount: number;
   category: string | null;
+  categorySource?: 'plaid' | 'rule' | 'user';
+  descriptionSource?: 'plaid' | 'rule' | 'user';
+  pending?: boolean;
   accountName: string;
   institutionName: string | null;
+}
+
+export interface TransactionUpdatePayload {
+  category?: string;
+  description?: string;
 }
 
 export interface NetWorthResponse {
@@ -161,6 +170,22 @@ export class BankService {
   getDashboardSummary(months?: number): Observable<DashboardSummaryResponse> {
     const path = months ? `/bank/dashboard-summary?months=${months}` : '/bank/dashboard-summary';
     return this.api.get<DashboardSummaryResponse>(path);
+  }
+
+  // Get canonical transaction categories from server
+  getCategories(): Observable<{ categories: string[] }> {
+    return this.api.get<{ categories: string[] }>('/bank/categories');
+  }
+
+  // Save manual category and/or description edit for a single posted transaction
+  updateTransaction(
+    transactionId: string,
+    patch: TransactionUpdatePayload
+  ): Observable<StoredTransaction> {
+    return this.api.patch<StoredTransaction>(
+      `/bank/transactions/${encodeURIComponent(transactionId)}`,
+      patch
+    );
   }
 
   // List connected bank enrollments

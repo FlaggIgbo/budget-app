@@ -15,6 +15,7 @@ describe('DashboardComponent', () => {
   let clearPasskeyWarningSpy: jasmine.Spy;
   let canInstallSignal: ReturnType<typeof signal<boolean>>;
   let promptInstallSpy: jasmine.Spy;
+  let updateTransactionSpy: jasmine.Spy;
 
   beforeEach(async () => {
     passkeyWarningSignal = signal<string | null>(null);
@@ -25,6 +26,21 @@ describe('DashboardComponent', () => {
     promptInstallSpy = jasmine
       .createSpy('promptInstall')
       .and.returnValue(Promise.resolve('accepted'));
+    updateTransactionSpy = jasmine.createSpy('updateTransaction').and.callFake((id, patch) =>
+      of({
+        id,
+        date: '2026-11-18',
+        description: patch.description || 'Nomans',
+        rawDescription: 'TST* NOMANS LIC NY',
+        amount: -38.5,
+        category: patch.category || 'Club',
+        categorySource: 'user',
+        descriptionSource: 'user',
+        pending: false,
+        accountName: 'Checking',
+        institutionName: 'Chase',
+      })
+    );
 
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
@@ -51,6 +67,8 @@ describe('DashboardComponent', () => {
           useValue: {
             getHealthStatus: () => of({ status: 'ok' }),
             logout: () => of({ ok: true }),
+            getCategories: () => of({ categories: ['Food & Drink', 'Club', 'Other'] }),
+            updateTransaction: updateTransactionSpy,
             getNetWorth: () =>
               of({
                 netWorth: 1000,
@@ -129,6 +147,10 @@ describe('DashboardComponent', () => {
     expect(component.isInstitutionCollapsed('Chase')).toBeTrue();
     component.toggleInstitution('Chase');
     expect(component.isInstitutionCollapsed('Chase')).toBeFalse();
+  });
+
+  it('should load canonical categories from the API on init', () => {
+    expect(component.canonicalCategories()).toEqual(['Food & Drink', 'Club', 'Other']);
   });
 
   it('should display passkey warning banner when set and allow dismissing it', () => {

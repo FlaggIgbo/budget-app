@@ -103,6 +103,14 @@ export function getCategoryIcon(category?: string | null, amount?: number): stri
     return 'flight';
   }
 
+  if (normalized.includes('club') || normalized.includes('nightlife')) {
+    return 'nightlife';
+  }
+
+  if (normalized.includes('personal care') || normalized.includes('spa')) {
+    return 'spa';
+  }
+
   if (
     normalized.includes('entertainment') ||
     normalized.includes('recreation') ||
