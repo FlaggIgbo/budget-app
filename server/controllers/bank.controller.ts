@@ -72,6 +72,41 @@ export const listAllAccounts = async (req, res, next) => {
   }
 };
 
+// GET /categories -> Return canonical transaction categories
+export const listCategories = async (_req, res, next) => {
+  try {
+    res.json({ categories: bankService.listCategories() });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /transactions/:transactionId -> Save manual category/description edit for a single posted transaction
+export const updateTransaction = async (req, res, next) => {
+  try {
+    const transactionId = req.params.transactionId;
+    if (!transactionId) {
+      return res.status(400).json({ error: 'transactionId required' });
+    }
+
+    const updated = await bankService.updateTransaction(req.user.id, transactionId, {
+      category: req.body?.category,
+      description: req.body?.description,
+    });
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Transaction not found' });
+    }
+
+    res.json(updated);
+  } catch (err) {
+    if (err?.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    next(err);
+  }
+};
+
 // GET /transactions -> Get persisted transactions (SQL-filtered & cursor-paginated)
 export const listAllTransactions = async (req, res, next) => {
   try {

@@ -19,7 +19,9 @@ export = (app) => {
   app.get('/api/bank/accounts/:accountId/transactions', requireAuth, controller.getTransactions);
 
   // Transactions & sync
+  app.get('/api/bank/categories', requireAuth, controller.listCategories);
   app.get('/api/bank/transactions', requireAuth, controller.listAllTransactions);
+  app.patch('/api/bank/transactions/:transactionId', requireAuth, controller.updateTransaction);
   app.post('/api/bank/transactions/sync', requireAuth, controller.syncTransactions);
 
   // Dashboard & insights

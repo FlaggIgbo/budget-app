@@ -16,6 +16,8 @@ const { pushQueue } = pushServiceModule;
 import storageService = require('../services/infrastructure/storage.service');
 import llmService = require('../services/ai/llm.service');
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
+import sessionService = require('../services/authentication/session.service');
+import { CANONICAL_CATEGORIES } from '../services/categorization';
 
 function toBase64Url(input: Buffer | string): string {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8');
@@ -589,6 +591,111 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
     assert.strictEqual(dinnerRow.rawDescription, 'TST* NOMANS LIC NY');
 
     await bankService.deleteEnrollment(testUser.id, 'enr_cat_sync');
+  });
+
+  it('serves canonical categories and persists single-transaction PATCH edits while blocking pending edits', async () => {
+    const origVerify = sessionService.verifySessionToken;
+    sessionService.verifySessionToken = async (token: string) => {
+      if (token === 'test-bank-session') {
+        return { user: testUser, session: { sessionId: 'sess_bank_test', ttlSeconds: 3600 } };
+      }
+      return null;
+    };
+
+    try {
+      const apiEnr = await db.Enrollment.create({
+        enrollmentId: 'enr_patch_api',
+        accessToken: bankService.encryptToken('token_patch_api'),
+        institutionName: 'Patch Bank',
+        userId: testUser.id,
+      });
+
+      await db.Transaction.create({
+        transactionId: 'txn_posted_edit',
+        accountId: 'acc_patch_1',
+        enrollmentId: apiEnr.enrollmentId,
+        userId: testUser.id,
+        date: '2026-11-18',
+        description: 'Nomans',
+        rawDescription: 'TST* NOMANS LIC NY',
+        amount: -38.5,
+        category: 'Food & Drink',
+        categorySource: 'plaid',
+        descriptionSource: 'rule',
+        pending: false,
+        accountName: 'Checking',
+        institutionName: 'Patch Bank',
+      });
+
+      await db.Transaction.create({
+        transactionId: 'txn_pending_edit',
+        accountId: 'acc_patch_1',
+        enrollmentId: apiEnr.enrollmentId,
+        userId: testUser.id,
+        date: '2026-11-19',
+        description: 'Pending Bar',
+        rawDescription: 'SQ *PENDING BAR',
+        amount: -22.0,
+        category: 'Food & Drink',
+        categorySource: 'plaid',
+        descriptionSource: 'rule',
+        pending: true,
+        accountName: 'Checking',
+        institutionName: 'Patch Bank',
+      });
+
+      // 1. GET /api/bank/categories
+      const catRes = await request(app)
+        .get('/api/bank/categories')
+        .set('Cookie', 'session=test-bank-session');
+      assert.strictEqual(catRes.status, 200);
+      assert.deepStrictEqual(catRes.body.categories, Array.from(CANONICAL_CATEGORIES));
+
+      // 2. PATCH posted transaction (valid category + description)
+      const patchRes = await request(app)
+        .patch('/api/bank/transactions/txn_posted_edit')
+        .set('Cookie', 'session=test-bank-session')
+        .send({ category: 'Club', description: 'Nomans Dinner' });
+      assert.strictEqual(patchRes.status, 200);
+      assert.strictEqual(patchRes.body.category, 'Club');
+      assert.strictEqual(patchRes.body.categorySource, 'user');
+      assert.strictEqual(patchRes.body.description, 'Nomans Dinner');
+      assert.strictEqual(patchRes.body.descriptionSource, 'user');
+      assert.strictEqual(patchRes.body.rawDescription, 'TST* NOMANS LIC NY');
+      assert.strictEqual(patchRes.body.pending, false);
+
+      // 3. PATCH pending transaction -> 409 Conflict
+      const pendingRes = await request(app)
+        .patch('/api/bank/transactions/txn_pending_edit')
+        .set('Cookie', 'session=test-bank-session')
+        .send({ category: 'Club' });
+      assert.strictEqual(pendingRes.status, 409);
+
+      // 4. PATCH invalid category -> 400
+      const invalidCatRes = await request(app)
+        .patch('/api/bank/transactions/txn_posted_edit')
+        .set('Cookie', 'session=test-bank-session')
+        .send({ category: 'Food And Drink' });
+      assert.strictEqual(invalidCatRes.status, 400);
+
+      // 5. PATCH empty description -> 400
+      const emptyDescRes = await request(app)
+        .patch('/api/bank/transactions/txn_posted_edit')
+        .set('Cookie', 'session=test-bank-session')
+        .send({ description: '   ' });
+      assert.strictEqual(emptyDescRes.status, 400);
+
+      // 6. PATCH unknown transaction -> 404
+      const notFoundRes = await request(app)
+        .patch('/api/bank/transactions/txn_does_not_exist')
+        .set('Cookie', 'session=test-bank-session')
+        .send({ category: 'Club' });
+      assert.strictEqual(notFoundRes.status, 404);
+
+      await bankService.deleteEnrollment(testUser.id, apiEnr.enrollmentId);
+    } finally {
+      sessionService.verifySessionToken = origVerify;
+    }
   });
 
   it('disconnects an institution and cascade deletes its accounts and transactions', async () => {

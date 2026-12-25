@@ -7,6 +7,7 @@ import disconnectHandler = require('./disconnect.handler');
 import emailService = require('../communications/email.service');
 import eventBus = require('../events/eventBus.service');
 import queueService = require('../jobs/queue.service');
+import { CANONICAL_CATEGORIES, isValidCategory } from '../categorization';
 
 // ============================================================================
 // BANK SERVICE (API SERVER BUSINESS LOGIC)
@@ -17,6 +18,101 @@ import queueService = require('../jobs/queue.service');
 // Round a number to 2 decimal places (cents)
 function roundToCents(amount) {
   return Math.round(amount * 100) / 100;
+}
+
+// Serialize a Sequelize Transaction row into the public API shape
+function serializeTransaction(t) {
+  return {
+    id: t.transactionId,
+    transactionId: t.transactionId,
+    accountId: t.accountId,
+    enrollmentId: t.enrollmentId,
+    date: t.date,
+    description: t.description,
+    rawDescription: t.rawDescription || null,
+    amount: parseFloat(t.amount) || 0,
+    category: t.category || 'Other',
+    categorySource: t.categorySource || 'plaid',
+    descriptionSource: t.descriptionSource || 'plaid',
+    pending: Boolean(t.pending),
+    location: t.location || null,
+    accountName: t.accountName,
+    institutionName: t.institutionName || null,
+  };
+}
+
+// Return the canonical list of transaction categories
+function listCategories(): string[] {
+  return Array.from(CANONICAL_CATEGORIES);
+}
+
+// Update a single posted transaction's category and/or description (PATCH /transactions/:transactionId)
+async function updateTransaction(
+  userId: string,
+  transactionId: string,
+  patch: { category?: unknown; description?: unknown }
+) {
+  const hasCategory = patch.category !== undefined;
+  const hasDescription = patch.description !== undefined;
+
+  if (!hasCategory && !hasDescription) {
+    const err: any = new Error('At least one of category or description is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let validatedCategory: string | undefined;
+  if (hasCategory) {
+    if (!isValidCategory(patch.category)) {
+      const err: any = new Error('Invalid category');
+      err.statusCode = 400;
+      throw err;
+    }
+    validatedCategory = patch.category;
+  }
+
+  let validatedDescription: string | undefined;
+  if (hasDescription) {
+    if (typeof patch.description !== 'string') {
+      const err: any = new Error('Description must be a string');
+      err.statusCode = 400;
+      throw err;
+    }
+    const trimmed = patch.description.trim();
+    if (!trimmed || trimmed.length > 255) {
+      const err: any = new Error('Description must be between 1 and 255 characters');
+      err.statusCode = 400;
+      throw err;
+    }
+    validatedDescription = trimmed;
+  }
+
+  const txn = await db.Transaction.findOne({
+    where: { transactionId, userId },
+  });
+
+  if (!txn) {
+    return null;
+  }
+
+  if (txn.pending) {
+    const err: any = new Error('Pending transactions cannot be edited until they post.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const updates: Record<string, any> = {};
+  if (validatedCategory !== undefined) {
+    updates.category = validatedCategory;
+    updates.categorySource = 'user';
+  }
+  if (validatedDescription !== undefined) {
+    updates.description = validatedDescription;
+    updates.descriptionSource = 'user';
+  }
+
+  await txn.update(updates);
+  return serializeTransaction(txn);
 }
 
 // Get Plaid public configuration
@@ -240,15 +336,8 @@ async function listStoredTransactionsPage(userId, filters: Record<string, any> =
   const nextCursor = hasMore && lastRow ? encodeTransactionCursor(lastRow.date, lastRow.id) : null;
 
   const transactions = pageRows.map((t) => ({
-    id: t.transactionId,
-    transactionId: t.transactionId,
-    accountId: t.accountId,
-    enrollmentId: t.enrollmentId,
-    date: t.date,
-    description: t.description,
-    amount: parseFloat(t.amount) || 0,
+    ...serializeTransaction(t),
     category: t.category || 'Uncategorized',
-    accountName: t.accountName,
     institutionName: t.institutionName || 'Bank',
   }));
 
@@ -494,15 +583,8 @@ async function getDashboardSummary(userId, monthsBack = 3) {
   }));
 
   const recentTransactions = recentRows.map((t) => ({
-    id: t.transactionId,
-    enrollmentId: t.enrollmentId,
-    accountId: t.accountId,
-    date: t.date,
-    description: t.description,
-    amount: parseFloat(t.amount) || 0,
+    ...serializeTransaction(t),
     category: t.category || 'Uncategorized',
-    accountName: t.accountName,
-    institutionName: t.institutionName || null,
   }));
 
   const stats = quickStatsRows[0];
@@ -568,9 +650,11 @@ export = {
   createEnrollment,
   syncUserTransactions,
   listEnrollments,
+  listCategories,
   listStoredAccounts,
   listStoredTransactions,
   listStoredTransactionsPage,
+  updateTransaction,
   getAccountsForEnrollment,
   getBalancesForAccount,
   getTransactionsForAccount,
