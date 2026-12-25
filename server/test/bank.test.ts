@@ -256,6 +256,26 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       institutionName: 'Chase',
     });
     assert.strictEqual(chaseTxns.length, 2);
+
+    // Verify SQL keyset cursor pagination walks deterministically without duplicates
+    const page1 = await bankService.listStoredTransactionsPage(testUser.id, {
+      institutionName: 'Chase',
+      limit: 1,
+    });
+    assert.strictEqual(page1.transactions.length, 1);
+    assert.strictEqual(page1.hasMore, true);
+    assert.ok(page1.nextCursor);
+    assert.strictEqual(page1.transactions[0].transactionId, 'txn_expense_1');
+
+    const page2 = await bankService.listStoredTransactionsPage(testUser.id, {
+      institutionName: 'Chase',
+      limit: 1,
+      cursor: page1.nextCursor,
+    });
+    assert.strictEqual(page2.transactions.length, 1);
+    assert.strictEqual(page2.hasMore, false);
+    assert.strictEqual(page2.nextCursor, null);
+    assert.strictEqual(page2.transactions[0].transactionId, 'txn_income_1');
   });
 
   it('verifies Plaid webhooks (ES256 JWT + SHA-256), triggers async RabbitMQ sync, and emits bank.sync.completed to Push queue', async () => {

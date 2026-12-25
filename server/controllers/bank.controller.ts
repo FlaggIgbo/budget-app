@@ -72,17 +72,24 @@ export const listAllAccounts = async (req, res, next) => {
   }
 };
 
-// GET /transactions -> Get persisted transactions (supports per-institution filtering)
+// GET /transactions -> Get persisted transactions (SQL-filtered & cursor-paginated)
 export const listAllTransactions = async (req, res, next) => {
   try {
     const filters = {
       enrollmentId: req.query.enrollmentId,
       institutionName: req.query.institutionName,
       accountId: req.query.accountId,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      limit: req.query.limit,
       count: req.query.count,
+      cursor: req.query.cursor,
     };
-    const transactions = await bankService.listStoredTransactions(req.user.id, filters);
-    res.json(transactions);
+    const page = await bankService.listStoredTransactionsPage(req.user.id, filters);
+    if (page.nextCursor) {
+      res.setHeader('X-Next-Cursor', page.nextCursor);
+    }
+    res.json(page);
   } catch (err) {
     next(err);
   }

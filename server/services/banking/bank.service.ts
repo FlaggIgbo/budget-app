@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import db = require('../../models');
 import bankAdapter = require('./plaid.adapter');
 import secretsVault = require('./secrets.vault');
@@ -150,52 +151,119 @@ async function listStoredAccounts(userId, enrollmentId = null) {
   return results;
 }
 
-// Get persisted transactions from the App Database (GET /transactions)
-// Supports filtering by enrollmentId or institutionName ("Transactions per institution")
-async function listStoredTransactions(userId, filters: Record<string, any> = {}) {
-  const storedTransactions = await db.Transaction.findAll({
-    where: { userId },
-    order: [['date', 'DESC']],
-  });
+const DEFAULT_TRANSACTION_PAGE_LIMIT = 50;
+const MAX_TRANSACTION_PAGE_LIMIT = 200;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  const targetEnrollmentId = filters.enrollmentId || '';
-  const targetInstitution = filters.institutionName || '';
-  const targetAccountId = filters.accountId || '';
-  const maxCount = parseInt(filters.count, 10) || 0;
+function encodeTransactionCursor(date: string, id: string): string {
+  return Buffer.from(JSON.stringify({ date, id }), 'utf8').toString('base64url');
+}
 
-  const results = [];
-  for (let i = 0; i < storedTransactions.length; i++) {
-    const t = storedTransactions[i];
-
-    if (targetEnrollmentId && t.enrollmentId !== targetEnrollmentId) {
-      continue;
+function decodeTransactionCursor(cursor: unknown): { date: string; id: string } | null {
+  if (!cursor || typeof cursor !== 'string') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (
+      parsed &&
+      typeof parsed.date === 'string' &&
+      ISO_DATE_RE.test(parsed.date) &&
+      typeof parsed.id === 'string' &&
+      UUID_RE.test(parsed.id)
+    ) {
+      return { date: parsed.date, id: parsed.id };
     }
-    if (targetInstitution && t.institutionName !== targetInstitution) {
-      continue;
-    }
-    if (targetAccountId && t.accountId !== targetAccountId) {
-      continue;
-    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
-    results.push({
-      id: t.transactionId,
-      transactionId: t.transactionId,
-      accountId: t.accountId,
-      enrollmentId: t.enrollmentId,
-      date: t.date,
-      description: t.description,
-      amount: parseFloat(t.amount) || 0,
-      category: t.category || 'Uncategorized',
-      accountName: t.accountName,
-      institutionName: t.institutionName || 'Bank',
-    });
+// Get a paginated page of persisted transactions from PostgreSQL (GET /transactions)
+// Pushes filtering, date range bounds, and keyset cursor pagination into SQL
+async function listStoredTransactionsPage(userId, filters: Record<string, any> = {}) {
+  const requestedLimit = parseInt(filters.limit ?? filters.count, 10);
+  const limit =
+    Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, MAX_TRANSACTION_PAGE_LIMIT)
+      : DEFAULT_TRANSACTION_PAGE_LIMIT;
 
-    if (maxCount > 0 && results.length >= maxCount) {
-      break;
-    }
+  const where: Record<string | symbol, any> = { userId };
+
+  if (filters.enrollmentId) {
+    where.enrollmentId = String(filters.enrollmentId);
+  }
+  if (filters.institutionName) {
+    where.institutionName = String(filters.institutionName);
+  }
+  if (filters.accountId) {
+    where.accountId = String(filters.accountId);
   }
 
-  return results;
+  const dateBounds: Record<symbol, string> = {};
+  if (filters.startDate && ISO_DATE_RE.test(String(filters.startDate))) {
+    dateBounds[Op.gte] = String(filters.startDate);
+  }
+  if (filters.endDate && ISO_DATE_RE.test(String(filters.endDate))) {
+    dateBounds[Op.lte] = String(filters.endDate);
+  }
+  if (Object.getOwnPropertySymbols(dateBounds).length > 0) {
+    where.date = dateBounds;
+  }
+
+  const decodedCursor = decodeTransactionCursor(filters.cursor);
+  if (decodedCursor) {
+    where[Op.or] = [
+      { date: { [Op.lt]: decodedCursor.date } },
+      {
+        date: decodedCursor.date,
+        id: { [Op.lt]: decodedCursor.id },
+      },
+    ];
+  }
+
+  // Fetch limit + 1 rows so we know whether another page exists without a COUNT(*) query
+  const rows = await db.Transaction.findAll({
+    where,
+    order: [
+      ['date', 'DESC'],
+      ['id', 'DESC'],
+    ],
+    limit: limit + 1,
+  });
+
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const lastRow = pageRows.length > 0 ? pageRows[pageRows.length - 1] : null;
+  const nextCursor = hasMore && lastRow ? encodeTransactionCursor(lastRow.date, lastRow.id) : null;
+
+  const transactions = pageRows.map((t) => ({
+    id: t.transactionId,
+    transactionId: t.transactionId,
+    accountId: t.accountId,
+    enrollmentId: t.enrollmentId,
+    date: t.date,
+    description: t.description,
+    amount: parseFloat(t.amount) || 0,
+    category: t.category || 'Uncategorized',
+    accountName: t.accountName,
+    institutionName: t.institutionName || 'Bank',
+  }));
+
+  return {
+    transactions,
+    nextCursor,
+    hasMore,
+    limit,
+  };
+}
+
+// Convenience wrapper returning just the transaction list (preserves existing service callers)
+async function listStoredTransactions(userId, filters: Record<string, any> = {}) {
+  const page = await listStoredTransactionsPage(userId, filters);
+  return page.transactions;
 }
 
 // Sync and return bank accounts for a specific enrollment
@@ -481,6 +549,7 @@ export = {
   listEnrollments,
   listStoredAccounts,
   listStoredTransactions,
+  listStoredTransactionsPage,
   getAccountsForEnrollment,
   getBalancesForAccount,
   getTransactionsForAccount,

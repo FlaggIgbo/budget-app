@@ -38,14 +38,19 @@ describe('Transaction schema & Umzug versioned migrations', () => {
     `);
 
     const firstRun = await runMigrations(db.sequelize);
-    assert.ok(firstRun.length >= 1, 'expected at least the initial schema migration to run');
+    assert.ok(
+      firstRun.length >= 2,
+      'expected initial schema and transactions optimization migrations'
+    );
     assert.strictEqual(firstRun[0].name, '00000000000000-initial-schema.ts');
+    assert.strictEqual(firstRun[1].name, '00000000000001-transactions-date-and-composite-index.ts');
 
     const status = await getMigrationStatus(db.sequelize);
     assert.ok(status.executed.includes('00000000000000-initial-schema.ts'));
+    assert.ok(status.executed.includes('00000000000001-transactions-date-and-composite-index.ts'));
     assert.deepStrictEqual(status.pending, []);
 
-    // Verify passkey columns on users and raw Plaid/provenance columns on transactions
+    // Verify passkey columns on users and raw Plaid/provenance columns + native DATE type on transactions
     const queryInterface = db.sequelize.getQueryInterface();
     const userCols = await queryInterface.describeTable('users');
     assert.ok(userCols.passkey_credential_id);
@@ -53,6 +58,7 @@ describe('Transaction schema & Umzug versioned migrations', () => {
     assert.ok(userCols.passkey_counter);
 
     const txnCols = await queryInterface.describeTable('transactions');
+    assert.strictEqual(txnCols.date.type, 'DATE');
     assert.ok(txnCols.raw_description);
     assert.ok(txnCols.plaid_merchant_name);
     assert.ok(txnCols.plaid_category);
@@ -61,6 +67,17 @@ describe('Transaction schema & Umzug versioned migrations', () => {
     assert.ok(txnCols.pending);
     assert.ok(txnCols.category_source);
     assert.ok(txnCols.description_source);
+
+    // Verify composite index exists and redundant standalone indexes were dropped
+    const [indexes] = (await db.sequelize.query(`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'transactions';
+    `)) as [Array<{ indexname: string }>, unknown];
+    const indexNames = indexes.map((i) => i.indexname);
+    assert.ok(indexNames.includes('transactions_user_id_date_id_idx'));
+    assert.ok(!indexNames.includes('transactions_user_id'));
+    assert.ok(!indexNames.includes('transactions_date'));
 
     // Re-running migrations is a no-op
     const secondRun = await runMigrations(db.sequelize);
