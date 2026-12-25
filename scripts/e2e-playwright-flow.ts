@@ -424,6 +424,10 @@ async function runE2EForProfile(
       throw new Error(`Expected Net Worth $14,850.75, got: ${netWorthText}`);
     }
 
+    // Dashboard summary loads independently of net worth, so wait for rows before counting
+    await page.waitForFunction(() => document.querySelectorAll('.ledger-row').length >= 3, null, {
+      timeout: 15000,
+    });
     const txnCount = await page.locator('.ledger-row').count();
     console.log(`   Recent Transactions displayed: ${txnCount}`);
     if (txnCount < 3) {
@@ -661,11 +665,45 @@ async function runE2EForProfile(
 
     await page.fill('#chat-question-input', 'How should I budget?');
     await page.click('.btn-send');
-    await page.waitForSelector('.context-card');
 
-    const chatText = await page.textContent('.chat-card');
-    if (!chatText || !/\$14,?850\.75/.test(chatText)) {
-      throw new Error('Expected LLM assistant response with net worth context');
+    // Wait for the assistant reply to finish rendering (or an API error to surface)
+    await page.waitForFunction(
+      () => {
+        const card = document.querySelector('.chat-card');
+        if (!card) return false;
+        if (card.querySelector('.error-banner')) return true;
+        return (
+          !card.querySelector('.thinking-state') &&
+          card.querySelectorAll('.message-bubble.assistant').length >= 2 &&
+          Boolean(document.querySelector('.context-card'))
+        );
+      },
+      null,
+      { timeout: 35000 }
+    );
+
+    if ((await page.locator('.chat-card .error-banner').count()) > 0) {
+      const chatError = (
+        await page.locator('.chat-card .error-banner span').first().textContent()
+      )?.trim();
+      throw new Error(`AI Financial Assistant returned an error: ${chatError || 'unknown error'}`);
+    }
+
+    // Net worth is rendered deterministically in the Live Financial Context card
+    const contextText = await page.textContent('.context-card');
+    if (!contextText || !/\$14,?850\.75/.test(contextText)) {
+      throw new Error(
+        `Expected Live Financial Context to show net worth $14,850.75, got: ${contextText}`
+      );
+    }
+
+    // The LLM reply wording is non-deterministic, so verify a new assistant message rendered
+    const assistantReplies = await page
+      .locator('.chat-card .message-bubble.assistant .message-text')
+      .allTextContents();
+    const latestReply = assistantReplies[assistantReplies.length - 1]?.trim();
+    if (!latestReply) {
+      throw new Error('Expected a non-empty LLM assistant response in the chat card');
     }
     console.log('   ✅ AI Financial Assistant Chat page verified');
 
