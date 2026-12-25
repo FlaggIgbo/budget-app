@@ -33,6 +33,14 @@ function getAppEnvironment() {
   return 'development';
 }
 
+// Enforce rate limits only in production and automated test suites (skipped in development/preview)
+function shouldEnforceRateLimits(): boolean {
+  if (getAppEnvironment() === 'production') {
+    return true;
+  }
+  return (process.env.NODE_ENV || '').trim().toLowerCase() === 'test';
+}
+
 function getPlaidEnvironment() {
   const appEnv = getAppEnvironment();
   const rawPlaidEnv = (process.env.PLAID_ENV || '').toLowerCase();
@@ -83,7 +91,6 @@ function getEnvConfig() {
     statementsBucket: process.env.STATEMENTS_BUCKET || 'budget-statements',
     s3Endpoint: process.env.S3_ENDPOINT || 'http://localhost:9000',
     cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || '',
-    geminiApiKey: process.env.GEMINI_API_KEY || '',
     ollamaApiKey: (process.env.OLLAMA_API_KEY || '').trim(),
     ollamaBaseUrl: (process.env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, ''),
     ollamaModel: (process.env.OLLAMA_MODEL || '').trim(),
@@ -95,6 +102,7 @@ function getEnvConfig() {
 export = {
   ALLOWED_PLAID_ENVS_IN_DEV,
   getAppEnvironment,
+  shouldEnforceRateLimits,
   getPlaidEnvironment,
   getStorageProvider,
   getEnvConfig,

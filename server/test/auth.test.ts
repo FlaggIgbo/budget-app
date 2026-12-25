@@ -361,6 +361,18 @@ describe('Auth API (Phone OTP, Passkey WebAuthn, Signup Flow, Redis 1h Sessions,
       assert.ok(throttled.body.error?.toLowerCase().includes('ip address'));
       assert.ok(throttled.headers['retry-after']);
     });
+
+    it('skips Redis OTP rate limits in development/preview environments', async () => {
+      process.env.ENV = 'development';
+      process.env.NODE_ENV = 'production';
+      process.env.PLAID_ENV = 'sandbox';
+
+      const phone = '+15551234567';
+      for (let i = 0; i < otpService.OTP_MAX_REQUESTS_PER_PHONE + 2; i++) {
+        const res = await request(app).post('/api/otp/request').send({ phone });
+        assert.strictEqual(res.status, 200);
+      }
+    });
   });
 
   describe('POST /api/otp/verify & New Account Signup Flow', () => {
