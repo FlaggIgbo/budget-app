@@ -110,12 +110,24 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       transaction_id: 'plaid_txn_1',
       account_id: 'plaid_acc_1',
       date: '2026-11-10',
+      name: 'SQ *COFFEE SHOP NYC NY',
       merchant_name: 'Coffee Shop',
       amount: 5.5,
-      personal_finance_category: { primary: 'FOOD_AND_DRINK' },
+      pending: true,
+      location: { city: 'Brooklyn', region: 'NY' },
+      personal_finance_category: {
+        primary: 'FOOD_AND_DRINK',
+        detailed: 'FOOD_AND_DRINK_COFFEE',
+      },
     });
     assert.strictEqual(expenseTxn.amount, -5.5);
-    assert.strictEqual(expenseTxn.category, 'Food And Drink');
+    assert.strictEqual(expenseTxn.category, 'Food & Drink');
+    assert.strictEqual(expenseTxn.raw_description, 'SQ *COFFEE SHOP NYC NY');
+    assert.strictEqual(expenseTxn.plaid_merchant_name, 'Coffee Shop');
+    assert.strictEqual(expenseTxn.plaid_category, 'FOOD_AND_DRINK');
+    assert.strictEqual(expenseTxn.plaid_detailed_category, 'FOOD_AND_DRINK_COFFEE');
+    assert.strictEqual(expenseTxn.pending, true);
+    assert.strictEqual(expenseTxn.location?.city, 'Brooklyn');
 
     const incomeTxn = bankAdapter.normalizeTransaction({
       transaction_id: 'plaid_txn_2',
@@ -470,6 +482,113 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
     const events = posthogErrors.getCapturedEvents();
     assert.strictEqual(events.length, 1);
     assert.strictEqual(events[0].message, 'Test PostHog exception');
+  });
+
+  it('applies categorization rules during Plaid sync and preserves user-edited fields on subsequent updates', async () => {
+    const syncEnr = await db.Enrollment.create({
+      enrollmentId: 'enr_cat_sync',
+      accessToken: bankService.encryptToken('token_cat_sync'),
+      institutionName: 'Sync Bank',
+      userId: testUser.id,
+    });
+
+    bankAdapter.getAccounts = async () => [
+      {
+        id: 'acc_cat_1',
+        account_id: 'acc_cat_1',
+        name: 'Checking',
+        last_four: '1234',
+        type: 'depository',
+        subtype: 'checking',
+        balances: { current: 500 },
+      },
+    ];
+
+    bankAdapter.syncTransactions = async () => ({
+      added: [
+        bankAdapter.normalizeTransaction({
+          transaction_id: 'txn_refuge_1',
+          account_id: 'acc_cat_1',
+          date: '2026-11-15',
+          name: 'SQ *REFUGE',
+          amount: 45,
+          pending: false,
+          location: { city: 'Brooklyn', region: 'NY' },
+          personal_finance_category: { primary: 'FOOD_AND_DRINK' },
+        }),
+        bankAdapter.normalizeTransaction({
+          transaction_id: 'txn_dinner_1',
+          account_id: 'acc_cat_1',
+          date: '2026-11-16',
+          name: 'TST* NOMANS LIC NY',
+          amount: 60,
+          pending: false,
+          personal_finance_category: { primary: 'FOOD_AND_DRINK' },
+        }),
+      ],
+      modified: [],
+      removed: [],
+      nextCursor: 'cursor_cat_1',
+      hasMore: false,
+    });
+
+    await bankService.syncEnrollmentData(syncEnr, testUser.id);
+
+    const refugeRow = await db.Transaction.findOne({
+      where: { transactionId: 'txn_refuge_1', userId: testUser.id },
+    });
+    assert.strictEqual(refugeRow.description, 'Refuge');
+    assert.strictEqual(refugeRow.rawDescription, 'SQ *REFUGE');
+    assert.strictEqual(refugeRow.category, 'Club');
+    assert.strictEqual(refugeRow.categorySource, 'rule');
+    assert.strictEqual(refugeRow.location.city, 'Brooklyn');
+
+    const dinnerRow = await db.Transaction.findOne({
+      where: { transactionId: 'txn_dinner_1', userId: testUser.id },
+    });
+    assert.strictEqual(dinnerRow.description, 'Nomans');
+    assert.strictEqual(dinnerRow.category, 'Food & Drink');
+    assert.strictEqual(dinnerRow.categorySource, 'plaid');
+
+    // Simulate a manual user edit on txn_dinner_1
+    await dinnerRow.update({
+      category: 'Entertainment',
+      categorySource: 'user',
+      description: 'Nomans Birthday Dinner',
+      descriptionSource: 'user',
+    });
+
+    // Subsequent Plaid sync modifies txn_dinner_1 with Plaid's original category & name
+    bankAdapter.syncTransactions = async () => ({
+      added: [],
+      modified: [
+        bankAdapter.normalizeTransaction({
+          transaction_id: 'txn_dinner_1',
+          account_id: 'acc_cat_1',
+          date: '2026-11-16',
+          name: 'TST* NOMANS LIC NY',
+          amount: 62.5,
+          pending: false,
+          personal_finance_category: { primary: 'FOOD_AND_DRINK' },
+        }),
+      ],
+      removed: [],
+      nextCursor: 'cursor_cat_2',
+      hasMore: false,
+    });
+
+    await syncEnr.reload();
+    await bankService.syncEnrollmentData(syncEnr, testUser.id);
+
+    await dinnerRow.reload();
+    assert.strictEqual(parseFloat(dinnerRow.amount), -62.5);
+    assert.strictEqual(dinnerRow.category, 'Entertainment');
+    assert.strictEqual(dinnerRow.categorySource, 'user');
+    assert.strictEqual(dinnerRow.description, 'Nomans Birthday Dinner');
+    assert.strictEqual(dinnerRow.descriptionSource, 'user');
+    assert.strictEqual(dinnerRow.rawDescription, 'TST* NOMANS LIC NY');
+
+    await bankService.deleteEnrollment(testUser.id, 'enr_cat_sync');
   });
 
   it('disconnects an institution and cascade deletes its accounts and transactions', async () => {

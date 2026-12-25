@@ -9,6 +9,7 @@ const { getEnvConfig } = envConfigModule;
 import eventBus = require('../events/eventBus.service');
 import outboxRelay = require('../events/outbox.relay');
 import posthogErrors = require('../infrastructure/posthog-errors.service');
+import { categorizeTransaction } from '../categorization';
 
 const DEV_SEED_TOKEN_PREFIX = 'dev-seed-';
 const CHECKING_SUBTYPE: Plaid.AccountSubtype = 'checking';
@@ -261,15 +262,36 @@ async function syncEnrollmentData(enrollment, userId) {
         .map((txn) => txn?.id)
         .filter((id): id is string => Boolean(id));
       const existingTxnIds = new Set<string>();
+      const existingTxnMap = new Map<
+        string,
+        {
+          category: string | null;
+          categorySource: string | null;
+          description: string | null;
+          descriptionSource: string | null;
+        }
+      >();
 
-      if (!isInitialSync && incomingTxnIds.length > 0) {
+      if (incomingTxnIds.length > 0) {
         const existingRows = await db.Transaction.findAll({
           where: { transactionId: incomingTxnIds, userId },
-          attributes: ['transactionId'],
+          attributes: [
+            'transactionId',
+            'category',
+            'categorySource',
+            'description',
+            'descriptionSource',
+          ],
           transaction: t,
         });
         for (const row of existingRows) {
           existingTxnIds.add(row.transactionId);
+          existingTxnMap.set(row.transactionId, {
+            category: row.category || null,
+            categorySource: row.categorySource || null,
+            description: row.description || null,
+            descriptionSource: row.descriptionSource || null,
+          });
         }
       }
 
@@ -289,12 +311,41 @@ async function syncEnrollmentData(enrollment, userId) {
         const matchedAccount = accountMap[txn.account_id] || accountList[0] || {};
         const institutionName = defaultBankName || matchedAccount.institution?.name || null;
         const amount = parseFloat(txn.amount) || 0;
-        const description = txn.description || 'Transaction';
+        const rawDescription = txn.raw_description || txn.description || 'Transaction';
+        const plaidMerchantName = txn.plaid_merchant_name || null;
+        const plaidCategory = txn.plaid_category || txn.category || null;
+        const plaidDetailedCategory = txn.plaid_detailed_category || null;
+        const location = txn.location || null;
+        const pending = Boolean(txn.pending);
         const date = txn.date || todayStr;
         const accountId = txn.account_id || matchedAccount.id || 'unknown';
         const accountName = matchedAccount.name || 'Checking Account';
         const isCheckingAccount =
           String(matchedAccount.subtype || '').toLowerCase() === CHECKING_SUBTYPE;
+
+        const categorized = categorizeTransaction({
+          rawDescription,
+          plaidMerchantName,
+          plaidCategory,
+          plaidDetailedCategory,
+          location,
+          amount,
+        });
+
+        const existing = existingTxnMap.get(txn.id);
+        const preserveUserCategory =
+          existing?.categorySource === 'user' && Boolean(existing.category);
+        const preserveUserDescription =
+          existing?.descriptionSource === 'user' && Boolean(existing.description);
+
+        const resolvedCategory = preserveUserCategory ? existing!.category! : categorized.category;
+        const resolvedCategorySource = preserveUserCategory ? 'user' : categorized.categorySource;
+        const resolvedDescription = preserveUserDescription
+          ? existing!.description!
+          : categorized.description;
+        const resolvedDescriptionSource = preserveUserDescription
+          ? 'user'
+          : categorized.descriptionSource;
 
         await db.Transaction.upsert(
           {
@@ -303,9 +354,17 @@ async function syncEnrollmentData(enrollment, userId) {
             enrollmentId: enrollment.enrollmentId,
             userId,
             date,
-            description,
+            description: resolvedDescription,
+            rawDescription,
+            plaidMerchantName,
             amount,
-            category: txn.category || 'Uncategorized',
+            category: resolvedCategory,
+            plaidCategory,
+            plaidDetailedCategory,
+            location,
+            pending,
+            categorySource: resolvedCategorySource,
+            descriptionSource: resolvedDescriptionSource,
             accountName: matchedAccount.name || 'Account',
             institutionName,
           },
@@ -325,7 +384,7 @@ async function syncEnrollmentData(enrollment, userId) {
               accountName,
               institutionName,
               amount,
-              description,
+              description: resolvedDescription,
               date,
             },
           });

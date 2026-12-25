@@ -1,6 +1,7 @@
 import type { Plaid } from 'plaid';
 import envConfigModule = require('../../config/env.config');
 const { getPlaidEnvironment } = envConfigModule;
+import { mapPlaidCategoryToCanonical, TransactionLocation } from '../categorization';
 
 type PlaidAccountInput = Omit<Partial<Plaid.AccountBase>, 'balances'> & {
   id?: string;
@@ -8,12 +9,33 @@ type PlaidAccountInput = Omit<Partial<Plaid.AccountBase>, 'balances'> & {
   balances?: Partial<Plaid.AccountBalance>;
 };
 
-type PlaidTransactionInput = Omit<Partial<Plaid.Transaction>, 'personal_finance_category'> & {
+type PlaidTransactionInput = Omit<
+  Partial<Plaid.Transaction>,
+  'personal_finance_category' | 'location'
+> & {
   id?: string;
   description?: string;
   personal_finance_category?: Partial<Plaid.PersonalFinanceCategory> | null;
+  location?: Partial<Plaid.Location> | null;
   details?: { category?: string };
 };
+
+interface NormalizedPlaidTransaction {
+  id?: string;
+  transaction_id?: string;
+  pending_transaction_id: string | null;
+  account_id?: string;
+  date?: string;
+  description: string;
+  raw_description?: string;
+  plaid_merchant_name?: string | null;
+  plaid_category?: string | null;
+  plaid_detailed_category?: string | null;
+  location?: TransactionLocation | null;
+  pending?: boolean;
+  amount: number;
+  category: string;
+}
 
 interface NormalizedPlaidAccount {
   id?: string;
@@ -146,35 +168,53 @@ function normalizeAccount(plaidAccount: PlaidAccountInput): NormalizedPlaidAccou
   };
 }
 
-// Format human-readable category from Plaid's personal_finance_category or legacy category array
-function formatPlaidCategory(txn: PlaidTransactionInput) {
-  if (txn.personal_finance_category?.primary) {
-    return txn.personal_finance_category.primary
-      .toLowerCase()
-      .split('_')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
+// Extract normalized location metadata from a Plaid transaction when present
+function extractPlaidLocation(loc?: Partial<Plaid.Location> | null): TransactionLocation | null {
+  if (!loc || typeof loc !== 'object') {
+    return null;
   }
-  if (Array.isArray(txn.category) && txn.category.length > 0) {
-    return txn.category[0];
-  }
-  return txn.details?.category || 'Uncategorized';
+  const normalized: TransactionLocation = {
+    address: loc.address || null,
+    city: loc.city || null,
+    region: loc.region || null,
+    postalCode: loc.postal_code || null,
+    country: loc.country || null,
+    lat: typeof loc.lat === 'number' ? loc.lat : null,
+    lon: typeof loc.lon === 'number' ? loc.lon : null,
+  };
+  const hasAny = Object.values(normalized).some((v) => v !== null && v !== '');
+  return hasAny ? normalized : null;
 }
 
 // Normalize a Plaid transaction object.
 // In Plaid, positive amounts are expenses (outflows) and negative amounts are income (inflows).
 // Our app stores income as positive (+) and expenses as negative (-).
-function normalizeTransaction(txn: PlaidTransactionInput) {
+function normalizeTransaction(txn: PlaidTransactionInput): NormalizedPlaidTransaction {
   const rawAmount = parseFloat(String(txn.amount ?? 0)) || 0;
+  const rawDescription = txn.name || txn.description || txn.merchant_name || 'Transaction';
+  const plaidMerchantName = txn.merchant_name || null;
+  const plaidCategory =
+    txn.personal_finance_category?.primary ||
+    (Array.isArray(txn.category) && txn.category.length > 0 ? txn.category[0] : null) ||
+    txn.details?.category ||
+    null;
+  const plaidDetailedCategory = txn.personal_finance_category?.detailed || null;
+
   return {
     id: txn.transaction_id || txn.id,
     transaction_id: txn.transaction_id || txn.id,
     pending_transaction_id: txn.pending_transaction_id || null,
     account_id: txn.account_id,
     date: txn.date || txn.authorized_date,
-    description: txn.merchant_name || txn.name || txn.description || 'Transaction',
+    description: plaidMerchantName || rawDescription,
+    raw_description: rawDescription,
+    plaid_merchant_name: plaidMerchantName,
+    plaid_category: plaidCategory,
+    plaid_detailed_category: plaidDetailedCategory,
+    location: extractPlaidLocation(txn.location),
+    pending: Boolean(txn.pending),
     amount: rawAmount === 0 ? 0 : -rawAmount,
-    category: formatPlaidCategory(txn),
+    category: mapPlaidCategoryToCanonical(plaidCategory, plaidDetailedCategory),
   };
 }
 
