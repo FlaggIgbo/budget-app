@@ -11,8 +11,8 @@ import posthogAi = require('./services/infrastructure/posthog-ai.service');
 import posthogErrors = require('./services/infrastructure/posthog-errors.service');
 import posthogLogs = require('./services/infrastructure/posthog-logs.service');
 import { runMigrations } from './services/infrastructure/migration-runner';
+import { backfillLegacyTransactions } from './services/infrastructure/transaction-schema';
 const { pushQueue } = pushServiceModule;
-
 const PORT = process.env.PORT || 4000;
 let server: http.Server | null = null;
 
@@ -24,6 +24,13 @@ async function startServer(): Promise<void> {
   if (process.env.SKIP_STARTUP_MIGRATIONS !== 'true') {
     await runMigrations(db.sequelize);
   }
+
+  // 2b. Backfill canonical descriptions/categories for legacy transactions
+  const backfilled = await backfillLegacyTransactions(db.Transaction);
+  if (backfilled > 0) {
+    console.log(`Backfilled categorization for ${backfilled} legacy transaction(s).`);
+  }
+
   console.log('Database ready.');
   posthogLogs.emit('info', 'database_ready');
 
