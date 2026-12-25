@@ -33,6 +33,14 @@ function getAppEnvironment() {
   return 'development';
 }
 
+// Enforce rate limits only in production and automated test suites (skipped in development/preview)
+function shouldEnforceRateLimits(): boolean {
+  if (getAppEnvironment() === 'production') {
+    return true;
+  }
+  return (process.env.NODE_ENV || '').trim().toLowerCase() === 'test';
+}
+
 function getPlaidEnvironment() {
   const appEnv = getAppEnvironment();
   const rawPlaidEnv = (process.env.PLAID_ENV || '').toLowerCase();
@@ -94,6 +102,7 @@ function getEnvConfig() {
 export = {
   ALLOWED_PLAID_ENVS_IN_DEV,
   getAppEnvironment,
+  shouldEnforceRateLimits,
   getPlaidEnvironment,
   getStorageProvider,
   getEnvConfig,
