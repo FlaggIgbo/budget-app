@@ -822,6 +822,23 @@ async function generateScreenshots() {
       await emptyDashPage.waitForSelector('.net-worth-card');
       await capturePage(emptyDashPage, 'desktop', 'dashboard-page-empty.png');
       await emptyDashPage.close();
+
+      // Dialog: Transaction Detail
+      await dashPage.locator('.ledger-table tr td .txn-main').first().click();
+      await dashPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(dashPage);
+      await captureComponent(dashPage.locator('.mat-mdc-dialog-container'), 'transaction-detail-dialog.png');
+      await dashPage.keyboard.press('Escape');
+      await dashPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
+
+      // Dialog: Categorization Rules
+      await dashPage.click('.rules-btn');
+      await dashPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(dashPage);
+      await captureComponent(dashPage.locator('.mat-mdc-dialog-container'), 'rules-dialog.png');
+      await dashPage.keyboard.press('Escape');
+      await dashPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
+
       await dashPage.close();
 
       // 3. Bank Accounts Page & Enrollment Card Component
