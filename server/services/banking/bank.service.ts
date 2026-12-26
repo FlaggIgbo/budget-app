@@ -477,13 +477,13 @@ async function getDashboardSummary(userId, monthsBack = 3) {
   const lastMonthEndStr = formatLocalDate(lastMonthEnd);
 
   const [monthlyRows, quickStatsRows, categoryRows, recentRows] = await Promise.all([
-    // 1. Monthly income vs expenses for the requested N-month chart window
+    // 1. Monthly income vs net expenses (excluding Transfers; refunds reduce spending)
     db.sequelize.query(
       `
       SELECT
         TO_CHAR(DATE_TRUNC('month', "date"), 'YYYY-MM') AS "month",
-        COALESCE(SUM("amount") FILTER (WHERE "amount" > 0), 0) AS "income",
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "amount" < 0), 0) AS "expenses"
+        COALESCE(SUM("amount") FILTER (WHERE "category" = 'Income'), 0) AS "income",
+        COALESCE(SUM(-"amount") FILTER (WHERE COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')), 0) AS "expenses"
       FROM "transactions"
       WHERE "user_id" = :userId
         AND "date" >= :startDate
@@ -501,12 +501,12 @@ async function getDashboardSummary(userId, monthsBack = 3) {
     db.sequelize.query(
       `
       SELECT
-        COALESCE(SUM("amount") FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND "amount" > 0), 0) AS "thisMonthIncome",
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND "amount" < 0), 0) AS "thisMonthExpenses",
-        COALESCE(SUM("amount") FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND "amount" > 0), 0) AS "lastMonthIncome",
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND "amount" < 0), 0) AS "lastMonthExpenses",
-        COALESCE(SUM("amount") FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND "amount" > 0), 0) AS "ytdIncome",
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND "amount" < 0), 0) AS "ytdExpenses"
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND "category" = 'Income'), 0) AS "thisMonthIncome",
+        COALESCE(SUM(-"amount") FILTER (WHERE "date" >= :currentMonthStart AND "date" <= :currentMonthEnd AND COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')), 0) AS "thisMonthExpenses",
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND "category" = 'Income'), 0) AS "lastMonthIncome",
+        COALESCE(SUM(-"amount") FILTER (WHERE "date" >= :lastMonthStart AND "date" <= :lastMonthEnd AND COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')), 0) AS "lastMonthExpenses",
+        COALESCE(SUM("amount") FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND "category" = 'Income'), 0) AS "ytdIncome",
+        COALESCE(SUM(-"amount") FILTER (WHERE "date" >= DATE_TRUNC('year', CURRENT_DATE)::date AND "date" <= CURRENT_DATE AND COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')), 0) AS "ytdExpenses"
       FROM "transactions"
       WHERE "user_id" = :userId
         AND "date" >= LEAST(:lastMonthStart::date, DATE_TRUNC('year', CURRENT_DATE)::date)
@@ -533,18 +533,19 @@ async function getDashboardSummary(userId, monthsBack = 3) {
       }>
     >,
 
-    // 3. Spending by category for current month
+    // 3. Net spending by category for current month (excluding Income & Transfer; refunds reduce spending)
     db.sequelize.query(
       `
       SELECT
-        COALESCE(NULLIF("category", ''), 'Uncategorized') AS "category",
-        COALESCE(SUM(ABS("amount")), 0) AS "amount"
+        COALESCE(NULLIF("category", ''), 'Other') AS "category",
+        COALESCE(SUM(-"amount"), 0) AS "amount"
       FROM "transactions"
       WHERE "user_id" = :userId
         AND "date" >= :currentMonthStart
         AND "date" <= :currentMonthEnd
-        AND "amount" < 0
-      GROUP BY COALESCE(NULLIF("category", ''), 'Uncategorized')
+        AND COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')
+      GROUP BY COALESCE(NULLIF("category", ''), 'Other')
+      HAVING COALESCE(SUM(-"amount"), 0) <> 0
       ORDER BY "amount" DESC
       `,
       {
