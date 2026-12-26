@@ -8,6 +8,8 @@ import defineTransaction = require('./Transaction');
 import definePushSubscription = require('./PushSubscription');
 import defineOutboxEvent = require('./OutboxEvent');
 import defineRule = require('./Rule');
+import defineBudgetDefault = require('./BudgetDefault');
+import defineBudgetMonth = require('./BudgetMonth');
 
 // Connect to database
 const isRemoteUrl =
@@ -47,6 +49,8 @@ interface Db {
   PushSubscription: AnyModel;
   OutboxEvent: AnyModel;
   Rule: AnyModel;
+  BudgetDefault: AnyModel;
+  BudgetMonth: AnyModel;
 }
 
 // Load models (auth sessions are stored in Redis with a 1-hour TTL)
@@ -60,6 +64,8 @@ const db: Db = {
   PushSubscription: definePushSubscription(sequelize),
   OutboxEvent: defineOutboxEvent(sequelize),
   Rule: defineRule(sequelize),
+  BudgetDefault: defineBudgetDefault(sequelize),
+  BudgetMonth: defineBudgetMonth(sequelize),
 };
 
 // Link models together with cascade delete on disconnect
@@ -77,6 +83,12 @@ db.PushSubscription.belongsTo(db.User, { foreignKey: 'userId' });
 
 db.User.hasMany(db.Rule, { foreignKey: 'userId', onDelete: 'CASCADE' });
 db.Rule.belongsTo(db.User, { foreignKey: 'userId' });
+
+db.User.hasMany(db.BudgetDefault, { foreignKey: 'userId', onDelete: 'CASCADE' });
+db.BudgetDefault.belongsTo(db.User, { foreignKey: 'userId' });
+
+db.User.hasMany(db.BudgetMonth, { foreignKey: 'userId', onDelete: 'CASCADE' });
+db.BudgetMonth.belongsTo(db.User, { foreignKey: 'userId' });
 
 db.Rule.hasMany(db.Transaction, { foreignKey: 'matchedRuleId', onDelete: 'SET NULL' });
 db.Transaction.belongsTo(db.Rule, { foreignKey: 'matchedRuleId' });
