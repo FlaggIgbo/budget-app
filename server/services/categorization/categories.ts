@@ -17,6 +17,17 @@ export const CANONICAL_CATEGORIES = [
 
 export type CanonicalCategory = (typeof CANONICAL_CATEGORIES)[number];
 
+export const NON_SPENDING_CATEGORIES = ['Income', 'Transfer'] as const;
+const NON_SPENDING_SET = new Set<string>(NON_SPENDING_CATEGORIES);
+
+export const BUDGETABLE_CATEGORIES = CANONICAL_CATEGORIES.filter(
+  (category) => !NON_SPENDING_SET.has(category)
+) as ReadonlyArray<Exclude<CanonicalCategory, 'Income' | 'Transfer'>>;
+
+export type BudgetableCategory = (typeof BUDGETABLE_CATEGORIES)[number];
+
+const BUDGETABLE_SET = new Set<string>(BUDGETABLE_CATEGORIES);
+
 export type FieldSource = 'plaid' | 'rule' | 'user';
 
 const CANONICAL_SET = new Set<string>(CANONICAL_CATEGORIES);
@@ -44,6 +55,7 @@ const PLAID_DETAILED_TO_CANONICAL: Record<string, CanonicalCategory> = {
   RENT_AND_UTILITIES_WATER: 'Bills & Utilities',
   RENT_AND_UTILITIES_OTHER_UTILITIES: 'Bills & Utilities',
   LOAN_PAYMENTS_MORTGAGE_PAYMENT: 'Housing',
+  LOAN_PAYMENTS_CREDIT_CARD_PAYMENT: 'Transfer',
   HOME_IMPROVEMENT_FURNITURE: 'Housing',
   HOME_IMPROVEMENT_HARDWARE: 'Housing',
   HOME_IMPROVEMENT_REPAIR_AND_MAINTENANCE: 'Housing',
@@ -103,6 +115,10 @@ const LEGACY_LABEL_ALIASES: Record<string, CanonicalCategory> = {
 
 export function isValidCategory(value: unknown): value is CanonicalCategory {
   return typeof value === 'string' && CANONICAL_SET.has(value);
+}
+
+export function isBudgetableCategory(value: unknown): value is BudgetableCategory {
+  return typeof value === 'string' && BUDGETABLE_SET.has(value);
 }
 
 export function mapPlaidCategoryToCanonical(
