@@ -32,7 +32,16 @@ function formatRelativeDate(monthsAgo, targetDay) {
   return `${y}-${m}-${d}`;
 }
 
-// Build deterministic development enrollments, accounts, and 3-month transaction history
+// Format a YYYY-MM-01 month key N months back from today
+function formatRelativeMonthKey(monthsAgo: number): string {
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
+}
+
+// Build deterministic development enrollments, accounts, budgets, and 3-month transaction history
 function buildDevelopmentBankSeed(userId) {
   const enrollments = [
     {
@@ -112,7 +121,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 2),
       description: 'Avalon Communities Rent',
       amount: -1850.0,
-      category: 'Rent And Utilities',
+      category: 'Housing',
       accountName: 'Total Checking',
       institutionName: 'Chase',
     },
@@ -124,7 +133,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 5),
       description: 'Con Edison Electric',
       amount: -118.4,
-      category: 'Rent And Utilities',
+      category: 'Bills & Utilities',
       accountName: 'Total Checking',
       institutionName: 'Chase',
     },
@@ -136,7 +145,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 7),
       description: 'Whole Foods Market',
       amount: -164.8,
-      category: 'Food And Drink',
+      category: 'Groceries',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -148,7 +157,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 10),
       description: 'Target',
       amount: -114.2,
-      category: 'General Merchandise',
+      category: 'Shopping',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -160,7 +169,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 12),
       description: 'Blue Bottle Coffee',
       amount: -18.5,
-      category: 'Food And Drink',
+      category: 'Food & Drink',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -184,7 +193,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(0, 16),
       description: "Trader Joe's",
       amount: -92.35,
-      category: 'Food And Drink',
+      category: 'Groceries',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -212,6 +221,82 @@ function buildDevelopmentBankSeed(userId) {
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
+    // Same-month refund (reduces Shopping net spent, must not count as Income)
+    {
+      transactionId: 'dev_txn_m0_11',
+      accountId: 'dev_acc_amex_card',
+      enrollmentId: 'dev_enr_amex',
+      userId,
+      date: formatRelativeDate(0, 14),
+      description: 'Target Return',
+      amount: 30.0,
+      category: 'Shopping',
+      accountName: 'Blue Cash Preferred',
+      institutionName: 'American Express',
+    },
+    // Credit card payment transfer pair (Chase Checking -> Amex; excluded from spending & income)
+    {
+      transactionId: 'dev_txn_m0_12',
+      accountId: 'dev_acc_chase_chk',
+      enrollmentId: 'dev_enr_chase',
+      userId,
+      date: formatRelativeDate(0, 17),
+      description: 'AMEX EPAYMENT',
+      amount: -850.0,
+      category: 'Transfer',
+      accountName: 'Total Checking',
+      institutionName: 'Chase',
+    },
+    {
+      transactionId: 'dev_txn_m0_13',
+      accountId: 'dev_acc_amex_card',
+      enrollmentId: 'dev_enr_amex',
+      userId,
+      date: formatRelativeDate(0, 17),
+      description: 'ONLINE PAYMENT - THANK YOU',
+      amount: 850.0,
+      category: 'Transfer',
+      accountName: 'Blue Cash Preferred',
+      institutionName: 'American Express',
+    },
+    // Internal savings transfer pair (Chase Checking -> Chase Savings; excluded from spending & income)
+    {
+      transactionId: 'dev_txn_m0_14',
+      accountId: 'dev_acc_chase_chk',
+      enrollmentId: 'dev_enr_chase',
+      userId,
+      date: formatRelativeDate(0, 18),
+      description: 'Online Transfer to Premier Savings',
+      amount: -500.0,
+      category: 'Transfer',
+      accountName: 'Total Checking',
+      institutionName: 'Chase',
+    },
+    {
+      transactionId: 'dev_txn_m0_15',
+      accountId: 'dev_acc_chase_sav',
+      enrollmentId: 'dev_enr_chase',
+      userId,
+      date: formatRelativeDate(0, 18),
+      description: 'Online Transfer from Total Checking',
+      amount: 500.0,
+      category: 'Transfer',
+      accountName: 'Premier Savings',
+      institutionName: 'Chase',
+    },
+    // Unbudgeted spending (reduces top-level Remaining Budget)
+    {
+      transactionId: 'dev_txn_m0_16',
+      accountId: 'dev_acc_amex_card',
+      enrollmentId: 'dev_enr_amex',
+      userId,
+      date: formatRelativeDate(0, 20),
+      description: 'Delta Air Lines',
+      amount: -120.0,
+      category: 'Travel',
+      accountName: 'Blue Cash Preferred',
+      institutionName: 'American Express',
+    },
 
     // Last month
     {
@@ -234,7 +319,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(1, 2),
       description: 'Avalon Communities Rent',
       amount: -1850.0,
-      category: 'Rent And Utilities',
+      category: 'Housing',
       accountName: 'Total Checking',
       institutionName: 'Chase',
     },
@@ -246,7 +331,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(1, 6),
       description: 'Con Edison Electric',
       amount: -132.1,
-      category: 'Rent And Utilities',
+      category: 'Bills & Utilities',
       accountName: 'Total Checking',
       institutionName: 'Chase',
     },
@@ -258,7 +343,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(1, 11),
       description: 'Whole Foods Market',
       amount: -412.5,
-      category: 'Food And Drink',
+      category: 'Groceries',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -282,7 +367,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(1, 18),
       description: 'Amazon Marketplace',
       amount: -319.4,
-      category: 'General Merchandise',
+      category: 'Shopping',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -306,7 +391,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(1, 24),
       description: 'Sweetgreen & Dining',
       amount: -248.0,
-      category: 'Food And Drink',
+      category: 'Food & Drink',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -332,7 +417,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(2, 2),
       description: 'Avalon Communities Rent',
       amount: -1850.0,
-      category: 'Rent And Utilities',
+      category: 'Housing',
       accountName: 'Total Checking',
       institutionName: 'Chase',
     },
@@ -344,7 +429,7 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(2, 12),
       description: 'Groceries & Dining',
       amount: -585.25,
-      category: 'Food And Drink',
+      category: 'Food & Drink',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -368,13 +453,24 @@ function buildDevelopmentBankSeed(userId) {
       date: formatRelativeDate(2, 20),
       description: 'General Shopping',
       amount: -275.0,
-      category: 'General Merchandise',
+      category: 'Shopping',
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
   ];
 
-  return { enrollments, accounts, transactions };
+  const budgetStartMonth = formatRelativeMonthKey(2);
+  const budgetDefaults = [
+    { userId, category: 'Housing', amount: 1850.0, startMonth: budgetStartMonth },
+    { userId, category: 'Bills & Utilities', amount: 150.0, startMonth: budgetStartMonth },
+    { userId, category: 'Groceries', amount: 450.0, startMonth: budgetStartMonth },
+    { userId, category: 'Food & Drink', amount: 200.0, startMonth: budgetStartMonth },
+    { userId, category: 'Shopping', amount: 300.0, startMonth: budgetStartMonth },
+    { userId, category: 'Transportation', amount: 150.0, startMonth: budgetStartMonth },
+    { userId, category: 'Entertainment', amount: 60.0, startMonth: budgetStartMonth },
+  ];
+
+  return { enrollments, accounts, transactions, budgetDefaults };
 }
 
 // Create development test user + sample bank accounts and transactions (strictly non-production only)
@@ -430,6 +526,18 @@ async function seedSandboxUser() {
       console.log(
         `Seeded development bank data for ${SANDBOX_PHONE}: ${seedData.enrollments.length} institutions, ${seedData.accounts.length} accounts, ${seedData.transactions.length} transactions`
       );
+    }
+
+    // Seed default category budgets for the dev user if none exist yet
+    const existingBudgets = await db.BudgetDefault.count({ where: { userId: user.id } });
+    if (existingBudgets === 0) {
+      const { budgetDefaults } = buildDevelopmentBankSeed(user.id);
+      for (const budget of budgetDefaults) {
+        await db.BudgetDefault.findOrCreate({
+          where: { userId: budget.userId, category: budget.category },
+          defaults: budget,
+        });
+      }
     }
 
     // Create second development user with NO bank accounts/transactions (for testing Plaid Link flow)
