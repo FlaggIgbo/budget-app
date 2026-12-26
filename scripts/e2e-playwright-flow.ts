@@ -304,6 +304,18 @@ async function runE2EForProfile(
   const tempProfilePhone = `+1555987${runSuffix}`;
   let profileContactModified = false;
 
+  async function clickNavLink(href: string) {
+    const mobileMenuBtn = page.locator('.btn-mobile-menu:visible').first();
+    if ((await mobileMenuBtn.count()) > 0) {
+      const mobileMenu = page.locator('#mobile-nav-menu');
+      if ((await mobileMenu.count()) === 0) {
+        await mobileMenuBtn.click();
+        await mobileMenu.waitFor({ state: 'visible' });
+      }
+    }
+    await page.locator(`a[href="${href}"]:visible`).first().click();
+  }
+
   let videoPath: string | null = null;
   let testFailed = false;
 
@@ -381,7 +393,7 @@ async function runE2EForProfile(
     );
 
     // Log out (from Profile) and sign back in with Passkey via navigator.credentials.get()
-    await page.locator('a[href="/profile"]:visible').first().click();
+    await clickNavLink('/profile');
     await page.waitForSelector('.btn-logout');
     await page.click('.btn-logout');
     await page.waitForURL('**/login');
@@ -394,7 +406,7 @@ async function runE2EForProfile(
     console.log('   ✅ Returning user authenticated with passkey via navigator.credentials.get()');
 
     // Log out (from Profile) to test existing seeded account OTP login (no passkey)
-    await page.locator('a[href="/profile"]:visible').first().click();
+    await clickNavLink('/profile');
     await page.waitForSelector('.btn-logout');
     await page.click('.btn-logout');
     await page.waitForURL('**/login');
@@ -459,7 +471,7 @@ async function runE2EForProfile(
     // TEST SUITE 4: Bank Accounts (Plaid Institutions)
     // -------------------------------------------------------------
     console.log('\n--- [TEST 4] Bank Accounts Page (Plaid Institutions) ---');
-    await page.locator('a[href="/accounts"]:visible').first().click();
+    await clickNavLink('/accounts');
     await page.waitForSelector('.enrollment-card');
 
     const enrollmentCount = await page.locator('.enrollment-card').count();
@@ -490,7 +502,7 @@ async function runE2EForProfile(
     // TEST SUITE 5: Profile Tab — Change Email & Phone Number (OTP Required)
     // -------------------------------------------------------------
     console.log('\n--- [TEST 5] Profile Tab — Change Email & Phone Number (OTP Required) ---');
-    await page.locator('a[href="/profile"]:visible').first().click();
+    await clickNavLink('/profile');
     await page.waitForSelector('.profile-card');
 
     const initialProfileText = await page.textContent('.profile-card');
@@ -660,7 +672,7 @@ async function runE2EForProfile(
     // TEST SUITE 6: AI Financial Assistant Chat Page
     // -------------------------------------------------------------
     console.log('\n--- [TEST 6] AI Financial Assistant Chat Page ---');
-    await page.locator('a[href="/chat"]:visible').first().click();
+    await clickNavLink('/chat');
     await page.waitForSelector('.chat-card');
 
     await page.fill('#chat-question-input', 'How should I budget?');
