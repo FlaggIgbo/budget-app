@@ -7,6 +7,7 @@ import { DashboardComponent } from './dashboard.component';
 import { BankService } from '../../services/bank.service';
 import { AuthService } from '../../services/auth.service';
 import { PwaService } from '../../services/pwa.service';
+import { RuleService } from '../../services/rule.service';
 
 describe('DashboardComponent', () => {
   let component: DashboardComponent;
@@ -60,6 +61,12 @@ describe('DashboardComponent', () => {
             canInstall: canInstallSignal.asReadonly(),
             isInstalled: signal(false).asReadonly(),
             promptInstall: promptInstallSpy,
+          },
+        },
+        {
+          provide: RuleService,
+          useValue: {
+            getRules: () => of([]),
           },
         },
         {

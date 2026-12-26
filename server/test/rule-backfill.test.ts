@@ -1,4 +1,4 @@
-import { describe, it, before } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert = require('node:assert');
 import db = require('../models');
 import { runMigrations } from '../services/infrastructure/migration-runner';
@@ -9,11 +9,18 @@ import {
 } from '../services/jobs/rule-backfill.worker';
 import syncWorker = require('../services/banking/sync.worker');
 import eventBus = require('../services/events/eventBus.service');
+import { createMockAmqpBroker } from './helpers/mockAmqp';
 
 describe('Rule Backfill Worker & Sync Integration', () => {
   before(async () => {
     process.env.NODE_ENV = 'test';
     await runMigrations(db.sequelize);
+    const mockAmqp = createMockAmqpBroker();
+    eventBus.setChannelFactory(mockAmqp.channelFactory);
+  });
+
+  after(() => {
+    eventBus.setChannelFactory(null);
   });
 
   it('retroactively applies rule to past transactions while protecting manual user edits', async () => {
