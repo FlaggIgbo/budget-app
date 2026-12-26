@@ -98,6 +98,11 @@ export = (sequelize) => {
         type: DataTypes.STRING,
         field: 'institution_name',
       },
+      matchedRuleId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'matched_rule_id',
+      },
     },
     {
       tableName: 'transactions',
@@ -114,6 +119,7 @@ export = (sequelize) => {
         { fields: ['account_id'] },
         { fields: ['enrollment_id'] },
         { fields: ['transaction_id'], unique: true },
+        { fields: ['matched_rule_id'] },
       ],
     }
   );
