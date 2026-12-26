@@ -22,6 +22,8 @@ const DomainEvents = {
   BANK_SYNC_COMPLETED: 'bank.sync.completed',
   BANK_CHECKING_DEPOSIT_DETECTED: 'bank.checking.deposit_detected',
   PUSH_NOTIFICATION_REQUESTED: 'push.notification.requested',
+  RULE_BACKFILL_REQUESTED: 'rule.backfill.requested',
+  RULE_BACKFILL_COMPLETED: 'rule.backfill.completed',
 } as const;
 
 interface DomainEventEnvelope<T = Record<string, any>> {
