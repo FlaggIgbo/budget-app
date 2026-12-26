@@ -12,6 +12,13 @@ import {
   matchCategorizationRule,
   TransactionLocation,
 } from './rules';
+import {
+  EvaluatableRule,
+  RuleEvaluationResult,
+  evaluateRules,
+  evaluateCondition,
+  matchesRule,
+} from '../rules/matcher';
 
 export interface CategorizeTransactionInput {
   rawDescription?: string | null;
@@ -20,6 +27,9 @@ export interface CategorizeTransactionInput {
   plaidDetailedCategory?: string | null;
   location?: TransactionLocation | null;
   amount?: number;
+  accountId?: string | null;
+  accountName?: string | null;
+  userRules?: EvaluatableRule[];
 }
 
 export interface CategorizeTransactionResult {
@@ -36,6 +46,36 @@ export function categorizeTransaction(
 ): CategorizeTransactionResult {
   const cleaned = cleanMerchantDescription(input.rawDescription, input.plaidMerchantName);
 
+  // 1. User-defined rules have highest precedence (evaluated in priority order)
+  if (Array.isArray(input.userRules) && input.userRules.length > 0) {
+    const userMatch = evaluateRules(
+      {
+        merchant: input.plaidMerchantName || cleaned.description,
+        description: cleaned.description,
+        rawDescription: input.rawDescription,
+        accountId: input.accountId,
+        accountName: input.accountName,
+        amount: typeof input.amount === 'number' ? input.amount : 0,
+      },
+      input.userRules
+    );
+
+    if (userMatch && userMatch.action.type === 'SET_CATEGORY' && userMatch.action.targetCategory) {
+      const targetCategory = isValidCategory(userMatch.action.targetCategory)
+        ? (userMatch.action.targetCategory as CanonicalCategory)
+        : 'Other';
+
+      return {
+        description: cleaned.description,
+        descriptionSource: cleaned.source,
+        category: targetCategory,
+        categorySource: 'rule',
+        matchedRuleId: userMatch.matchedRule.id,
+      };
+    }
+  }
+
+  // 2. Repo-defined default rules
   const matchedRule = matchCategorizationRule(
     {
       cleanedDescription: cleaned.description,
@@ -59,6 +99,7 @@ export function categorizeTransaction(
     };
   }
 
+  // 3. Plaid default mapping
   const plaidMapped = mapPlaidCategoryToCanonical(input.plaidCategory, input.plaidDetailedCategory);
 
   return {
@@ -77,5 +118,15 @@ export {
   cleanMerchantDescription,
   CATEGORIZATION_RULES,
   matchCategorizationRule,
+  evaluateRules,
+  evaluateCondition,
+  matchesRule,
 };
-export type { CanonicalCategory, FieldSource, TransactionLocation, CategorizationRule };
+export type {
+  CanonicalCategory,
+  FieldSource,
+  TransactionLocation,
+  CategorizationRule,
+  EvaluatableRule,
+  RuleEvaluationResult,
+};
