@@ -6,6 +6,7 @@ const { seedSandboxUser } = sandboxModule;
 import eventBus = require('./services/events/eventBus.service');
 import outboxRelay = require('./services/events/outbox.relay');
 import queueService = require('./services/jobs/queue.service');
+import ruleBackfillWorker = require('./services/jobs/rule-backfill.worker');
 import pushServiceModule = require('./push_service');
 import posthogAi = require('./services/infrastructure/posthog-ai.service');
 import posthogErrors = require('./services/infrastructure/posthog-errors.service');
@@ -38,9 +39,10 @@ async function startServer(): Promise<void> {
   try {
     await queueService.startSyncConsumer();
     await pushQueue.startPushConsumer();
+    await ruleBackfillWorker.startRuleBackfillConsumer();
     outboxRelay.startOutboxRelay();
     console.log(
-      'RabbitMQ event consumers & transactional outbox relay started (bank sync & push notifications).'
+      'RabbitMQ event consumers & transactional outbox relay started (bank sync, push notifications & rule backfills).'
     );
     posthogLogs.emit('info', 'background_consumers_ready');
   } catch (err) {

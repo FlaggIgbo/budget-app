@@ -256,6 +256,19 @@ async function syncEnrollmentData(enrollment, userId) {
 
     // Step 4: Commit transactions, pending->posted removals, accounts, syncCursor, and outbox events
     // inside a single PostgreSQL ACID transaction
+    let userRules: any[] = [];
+    try {
+      const userRulesRecords = await db.Rule.findAll({
+        where: { userId },
+        order: [['priority', 'ASC']],
+      });
+      userRules = Array.isArray(userRulesRecords)
+        ? userRulesRecords.map((r: any) => (r.toJSON ? r.toJSON() : r))
+        : [];
+    } catch {
+      userRules = [];
+    }
+
     let outboxCount = 0;
     await db.sequelize.transaction(async (t) => {
       const incomingTxnIds = incomingTransactions
@@ -281,6 +294,7 @@ async function syncEnrollmentData(enrollment, userId) {
             'categorySource',
             'description',
             'descriptionSource',
+            'matchedRuleId',
           ],
           transaction: t,
         });
@@ -291,6 +305,7 @@ async function syncEnrollmentData(enrollment, userId) {
             categorySource: row.categorySource || null,
             description: row.description || null,
             descriptionSource: row.descriptionSource || null,
+            matchedRuleId: row.matchedRuleId || null,
           });
         }
       }
@@ -330,6 +345,9 @@ async function syncEnrollmentData(enrollment, userId) {
           plaidDetailedCategory,
           location,
           amount,
+          accountId,
+          accountName,
+          userRules,
         });
 
         const existing = existingTxnMap.get(txn.id);
@@ -346,6 +364,12 @@ async function syncEnrollmentData(enrollment, userId) {
         const resolvedDescriptionSource = preserveUserDescription
           ? 'user'
           : categorized.descriptionSource;
+        const isUserRule = userRules.some((r: any) => r.id === categorized.matchedRuleId);
+        const resolvedMatchedRuleId = preserveUserCategory
+          ? existing?.matchedRuleId || null
+          : isUserRule
+            ? categorized.matchedRuleId
+            : null;
 
         await db.Transaction.upsert(
           {
@@ -367,6 +391,7 @@ async function syncEnrollmentData(enrollment, userId) {
             descriptionSource: resolvedDescriptionSource,
             accountName: matchedAccount.name || 'Account',
             institutionName,
+            matchedRuleId: resolvedMatchedRuleId,
           },
           { conflictFields: ['transaction_id'], transaction: t }
         );
