@@ -7,7 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { RuleService, UserRule, RuleCondition } from '../../services/rule.service';
+import { RuleService, UserRule, RuleCondition, RuleOperator } from '../../services/rule.service';
 import { getCategoryIcon } from '../../utils/material-icons.util';
 
 export interface RulesDialogData {
@@ -484,7 +484,7 @@ export class RulesDialogComponent implements OnInit {
   // Form inputs
   formName = '';
   formField: 'merchant' | 'raw_description' | 'amount' | 'account' = 'merchant';
-  formOperator: string = 'contains';
+  formOperator: RuleOperator = 'contains';
   formValue = '';
   formTargetCategory = '';
   formApplyToPast = true;

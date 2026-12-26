@@ -4,22 +4,24 @@ import { ApiService } from './api.service';
 
 export interface RuleCondition {
   field: 'merchant' | 'bank_text' | 'raw_description' | 'account' | 'account_id' | 'amount';
-  operator:
-    | 'equals'
-    | 'contains'
-    | 'starts_with'
-    | 'ends_with'
-    | 'regex'
-    | 'gt'
-    | 'gte'
-    | 'lt'
-    | 'lte'
-    | 'between'
-    | 'incoming'
-    | 'outgoing';
+  operator: RuleOperator;
   value?: string | number | boolean | null;
   direction?: 'incoming' | 'outgoing' | 'all';
 }
+
+export type RuleOperator =
+  | 'equals'
+  | 'contains'
+  | 'starts_with'
+  | 'ends_with'
+  | 'regex'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'incoming'
+  | 'outgoing';
 
 export interface RuleAction {
   type: string;
