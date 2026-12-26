@@ -18,6 +18,9 @@ export = (sequelize: Sequelize) => {
       category: {
         type: DataTypes.STRING(64),
         allowNull: false,
+        validate: {
+          notIn: [['Income', 'Transfer']],
+        },
       },
       amount: {
         type: DataTypes.DECIMAL(12, 2),
@@ -30,6 +33,9 @@ export = (sequelize: Sequelize) => {
         type: DataTypes.DATEONLY,
         allowNull: false,
         field: 'start_month',
+        validate: {
+          is: /^\d{4}-\d{2}-01$/,
+        },
       },
     },
     {
