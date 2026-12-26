@@ -1,4 +1,5 @@
 import controller = require('../controllers/bank.controller');
+import ruleController = require('../controllers/rule.controller');
 import requireAuth = require('../middleware/requireAuth');
 
 // Bank connection, sync worker, and dashboard routes (all require login)
@@ -23,6 +24,14 @@ export = (app) => {
   app.get('/api/bank/transactions', requireAuth, controller.listAllTransactions);
   app.patch('/api/bank/transactions/:transactionId', requireAuth, controller.updateTransaction);
   app.post('/api/bank/transactions/sync', requireAuth, controller.syncTransactions);
+
+  // Rules & retroactive backfills
+  app.get('/api/bank/rules', requireAuth, ruleController.listRules);
+  app.post('/api/bank/rules', requireAuth, ruleController.createRule);
+  app.put('/api/bank/rules/reorder', requireAuth, ruleController.reorderRules);
+  app.patch('/api/bank/rules/:ruleId', requireAuth, ruleController.updateRule);
+  app.delete('/api/bank/rules/:ruleId', requireAuth, ruleController.deleteRule);
+  app.post('/api/bank/rules/:ruleId/apply', requireAuth, ruleController.applyRuleToPast);
 
   // Dashboard & insights
   app.get('/api/bank/net-worth', requireAuth, controller.getNetWorth);
