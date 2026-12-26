@@ -49,6 +49,7 @@ describe('TransactionDetailDialogComponent', () => {
     component.save();
 
     expect(closeSpy).toHaveBeenCalledWith({
+      action: 'save',
       description: 'Nomans Dinner',
       category: 'Club',
     });
