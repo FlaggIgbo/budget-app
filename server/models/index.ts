@@ -7,6 +7,7 @@ import defineAccount = require('./Account');
 import defineTransaction = require('./Transaction');
 import definePushSubscription = require('./PushSubscription');
 import defineOutboxEvent = require('./OutboxEvent');
+import defineRule = require('./Rule');
 
 // Connect to database
 const isRemoteUrl =
@@ -45,6 +46,7 @@ interface Db {
   Transaction: AnyModel;
   PushSubscription: AnyModel;
   OutboxEvent: AnyModel;
+  Rule: AnyModel;
 }
 
 // Load models (auth sessions are stored in Redis with a 1-hour TTL)
@@ -57,6 +59,7 @@ const db: Db = {
   Transaction: defineTransaction(sequelize),
   PushSubscription: definePushSubscription(sequelize),
   OutboxEvent: defineOutboxEvent(sequelize),
+  Rule: defineRule(sequelize),
 };
 
 // Link models together with cascade delete on disconnect
@@ -71,6 +74,12 @@ db.Transaction.belongsTo(db.User, { foreignKey: 'userId' });
 
 db.User.hasMany(db.PushSubscription, { foreignKey: 'userId', onDelete: 'CASCADE' });
 db.PushSubscription.belongsTo(db.User, { foreignKey: 'userId' });
+
+db.User.hasMany(db.Rule, { foreignKey: 'userId', onDelete: 'CASCADE' });
+db.Rule.belongsTo(db.User, { foreignKey: 'userId' });
+
+db.Rule.hasMany(db.Transaction, { foreignKey: 'matchedRuleId', onDelete: 'SET NULL' });
+db.Transaction.belongsTo(db.Rule, { foreignKey: 'matchedRuleId' });
 
 db.Enrollment.hasMany(db.Account, {
   foreignKey: 'enrollmentId',
