@@ -282,6 +282,7 @@ async function syncEnrollmentData(enrollment, userId) {
           categorySource: string | null;
           description: string | null;
           descriptionSource: string | null;
+          matchedRuleId: string | null;
         }
       >();
 
