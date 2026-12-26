@@ -8,6 +8,7 @@ import { BankService } from '../../services/bank.service';
 import { AuthService } from '../../services/auth.service';
 import { PwaService } from '../../services/pwa.service';
 import { RuleService } from '../../services/rule.service';
+import { BudgetService } from '../../services/budget.service';
 
 describe('DashboardComponent', () => {
   let component: DashboardComponent;
@@ -67,6 +68,28 @@ describe('DashboardComponent', () => {
           provide: RuleService,
           useValue: {
             getRules: () => of([]),
+          },
+        },
+        {
+          provide: BudgetService,
+          useValue: {
+            getMonthlyBudget: () =>
+              of({
+                month: '2026-12',
+                summary: {
+                  totalTarget: 2600,
+                  totalCarryOver: 140,
+                  totalBudgeted: 2740,
+                  budgetedNetSpent: 1200,
+                  unbudgetedNetSpent: 120,
+                  totalNetSpent: 1320,
+                  remainingBudget: 1420,
+                  daysLeft: 6,
+                  dailyPace: 236.67,
+                },
+                categories: [],
+                unbudgeted: [],
+              }),
           },
         },
         {

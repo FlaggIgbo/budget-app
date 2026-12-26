@@ -149,6 +149,87 @@ const MOCK_DASHBOARD_SUMMARY = {
   },
 };
 
+const MOCK_MONTHLY_BUDGET = {
+  month: '2026-12',
+  summary: {
+    totalTarget: 3160.0,
+    totalCarryOver: 140.0,
+    totalBudgeted: 3300.0,
+    budgetedNetSpent: 2405.83,
+    unbudgetedNetSpent: 120.0,
+    totalNetSpent: 2525.83,
+    remainingBudget: 774.17,
+    daysLeft: 6,
+    dailyPace: 129.03,
+  },
+  categories: [
+    {
+      category: 'Bills & Utilities',
+      target: 150.0,
+      carryOver: 17.9,
+      netSpent: 118.4,
+      available: 49.5,
+      isOverride: false,
+      defaultTarget: 150.0,
+    },
+    {
+      category: 'Entertainment',
+      target: 60.0,
+      carryOver: 25.0,
+      netSpent: 34.98,
+      available: 50.02,
+      isOverride: false,
+      defaultTarget: 60.0,
+    },
+    {
+      category: 'Food & Drink',
+      target: 250.0,
+      carryOver: 0.0,
+      netSpent: 218.5,
+      available: 31.5,
+      isOverride: true,
+      defaultTarget: 200.0,
+    },
+    {
+      category: 'Groceries',
+      target: 450.0,
+      carryOver: 37.5,
+      netSpent: 257.15,
+      available: 230.35,
+      isOverride: false,
+      defaultTarget: 450.0,
+    },
+    {
+      category: 'Housing',
+      target: 1850.0,
+      carryOver: 0.0,
+      netSpent: 1850.0,
+      available: 0.0,
+      isOverride: false,
+      defaultTarget: 1850.0,
+    },
+    {
+      category: 'Shopping',
+      target: 250.0,
+      carryOver: 41.6,
+      netSpent: -35.8,
+      available: 327.4,
+      isOverride: false,
+      defaultTarget: 250.0,
+    },
+    {
+      category: 'Transportation',
+      target: 150.0,
+      carryOver: 18.0,
+      netSpent: 42.6,
+      available: 125.4,
+      isOverride: false,
+      defaultTarget: 150.0,
+    },
+  ],
+  unbudgeted: [{ category: 'Travel', netSpent: 120.0 }],
+};
+
 const MOCK_ENROLLMENTS = [
   {
     id: '1',
@@ -496,6 +577,32 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
       });
     }
 
+    if (pathname.endsWith('/api/budgets')) {
+      const payload = emptyData
+        ? {
+            month: '2026-12',
+            summary: {
+              totalTarget: 0,
+              totalCarryOver: 0,
+              totalBudgeted: 0,
+              budgetedNetSpent: 0,
+              unbudgetedNetSpent: 0,
+              totalNetSpent: 0,
+              remainingBudget: 0,
+              daysLeft: 6,
+              dailyPace: 0,
+            },
+            categories: [],
+            unbudgeted: [],
+          }
+        : MOCK_MONTHLY_BUDGET;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
+    }
+
     if (pathname.endsWith('/api/bank/enrollments')) {
       return route.fulfill({
         status: 200,
@@ -827,7 +934,10 @@ async function generateScreenshots() {
       await dashPage.locator('.ledger-table tr td .txn-main').first().click();
       await dashPage.waitForSelector('.mat-mdc-dialog-container');
       await applyDeterministicStyles(dashPage);
-      await captureComponent(dashPage.locator('.mat-mdc-dialog-container'), 'transaction-detail-dialog.png');
+      await captureComponent(
+        dashPage.locator('.mat-mdc-dialog-container'),
+        'transaction-detail-dialog.png'
+      );
       await dashPage.keyboard.press('Escape');
       await dashPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
 
@@ -840,6 +950,29 @@ async function generateScreenshots() {
       await dashPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
 
       await dashPage.close();
+
+      // 2b. Budgets Page, Hero Card, and Edit Budget Dialog
+      const budgetsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(budgetsPage, { authenticated: true });
+      await budgetsPage.goto(`${baseUrl}/budgets`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(budgetsPage);
+      await budgetsPage.waitForSelector('.hero-card');
+
+      await captureComponent(budgetsPage.locator('.hero-card'), 'budget-hero-card.png');
+      await capturePage(budgetsPage, 'desktop', 'budgets-page.png');
+
+      await budgetsPage.locator('.category-row').first().click();
+      await budgetsPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(budgetsPage);
+      await captureComponent(budgetsPage.locator('.mat-mdc-dialog-container'), 'budget-dialog.png');
+      await budgetsPage.keyboard.press('Escape');
+      await budgetsPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
+      await budgetsPage.close();
 
       // 3. Bank Accounts Page & Enrollment Card Component
       const accountsPage = await browser.newPage({
@@ -1041,6 +1174,11 @@ async function generateScreenshots() {
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.net-worth-card');
       await capturePage(mobilePage, 'mobile', 'dashboard-page.png');
+
+      await mobilePage.goto(`${baseUrl}/budgets`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(mobilePage);
+      await mobilePage.waitForSelector('.hero-card');
+      await capturePage(mobilePage, 'mobile', 'budgets-page.png');
 
       await mobilePage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);

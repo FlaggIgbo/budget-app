@@ -45,6 +45,15 @@ import { ThemeService } from '../../services/theme.service';
             </a>
             <a
               mat-button
+              routerLink="/budgets"
+              routerLinkActive="nav-link--active"
+              class="nav-pill-link"
+            >
+              <mat-icon>pie_chart</mat-icon>
+              <span>Budgets</span>
+            </a>
+            <a
+              mat-button
               routerLink="/accounts"
               routerLinkActive="nav-link--active"
               class="nav-pill-link"
@@ -113,6 +122,12 @@ import { ThemeService } from '../../services/theme.service';
             <mat-icon>home</mat-icon>
           </span>
           <span class="bottom-tab-label">Home</span>
+        </a>
+        <a routerLink="/budgets" routerLinkActive="bottom-tab--active" class="bottom-tab">
+          <span class="bottom-tab-pill">
+            <mat-icon>pie_chart</mat-icon>
+          </span>
+          <span class="bottom-tab-label">Budgets</span>
         </a>
         <a routerLink="/accounts" routerLinkActive="bottom-tab--active" class="bottom-tab">
           <span class="bottom-tab-pill">

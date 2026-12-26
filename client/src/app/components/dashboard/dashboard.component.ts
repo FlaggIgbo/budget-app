@@ -28,6 +28,7 @@ import {
 } from './transaction-detail-dialog.component';
 import { RulesDialogComponent, RulesDialogData } from './rules-dialog.component';
 import { RuleService } from '../../services/rule.service';
+import { BudgetService, MonthlyBudgetSnapshot } from '../../services/budget.service';
 
 export interface InstitutionGroup {
   institutionName: string;
@@ -347,6 +348,37 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                   </span>
                 </div>
               </mat-card>
+
+              @if (budgetSnapshot(); as b) {
+                <a routerLink="/budgets" class="kpi-card-link" aria-label="View monthly budgets">
+                  <mat-card appearance="outlined" class="kpi-card kpi-card--interactive">
+                    <div class="kpi-label-row">
+                      <span class="kpi-label">Remaining Budget</span>
+                      <mat-icon class="kpi-chevron">chevron_right</mat-icon>
+                    </div>
+                    <div
+                      class="kpi-value tabular-nums"
+                      [class.positive-val]="b.summary.remainingBudget >= 0"
+                      [class.negative-val]="b.summary.remainingBudget < 0"
+                    >
+                      {{ b.summary.remainingBudget | currency }}
+                    </div>
+                    <div class="kpi-trend">
+                      @if (b.summary.dailyPace !== null && b.summary.daysLeft !== null) {
+                        <span class="status-pill status-pill--neutral tabular-nums">
+                          ~{{ b.summary.dailyPace | currency }} / day · {{ b.summary.daysLeft }}d
+                          left
+                        </span>
+                      } @else {
+                        <span class="status-pill status-pill--neutral tabular-nums">
+                          {{ b.summary.totalNetSpent | currency }} of
+                          {{ b.summary.totalBudgeted | currency }} spent
+                        </span>
+                      }
+                    </div>
+                  </mat-card>
+                </a>
+              }
             </div>
           </section>
         }
@@ -1055,6 +1087,33 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
         border-radius: 16px;
         box-shadow: none;
       }
+      .kpi-card-link {
+        text-decoration: none;
+        color: inherit;
+        display: flex;
+      }
+      .kpi-card--interactive {
+        width: 100%;
+        cursor: pointer;
+        transition:
+          border-color 140ms ease,
+          background-color 140ms ease;
+      }
+      .kpi-card--interactive:hover {
+        border-color: var(--mat-sys-primary);
+      }
+      .kpi-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .kpi-chevron {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: var(--mat-sys-on-surface-variant);
+      }
       .kpi-label {
         font-size: 0.75rem;
         font-weight: 600;
@@ -1529,11 +1588,13 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
 export class DashboardComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly ruleService = inject(RuleService);
+  private readonly budgetService = inject(BudgetService);
 
   readonly displayedColumns = ['date', 'description', 'category', 'status', 'amount'];
   netWorth = signal<NetWorthResponse | null>(null);
   netWorthError = signal(false);
   summary = signal<DashboardSummaryResponse | null>(null);
+  budgetSnapshot = signal<MonthlyBudgetSnapshot | null>(null);
   summaryError = signal(false);
   categoryFilter = signal<string>('');
   institutionFilter = signal<string>('');
@@ -1788,6 +1849,15 @@ export class DashboardComponent implements OnInit {
       },
       error: () => {
         // Keep existing categories if request fails
+      },
+    });
+
+    this.budgetService.getMonthlyBudget?.().subscribe({
+      next: (res) => {
+        this.budgetSnapshot.set(res);
+      },
+      error: () => {
+        this.budgetSnapshot.set(null);
       },
     });
   }
