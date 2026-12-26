@@ -28,6 +28,11 @@ export const routes: Routes = [
           import('./components/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
+        path: 'budgets',
+        loadComponent: () =>
+          import('./components/budgets/budgets.component').then((m) => m.BudgetsComponent),
+      },
+      {
         path: 'accounts',
         loadComponent: () =>
           import('./components/bank-accounts/bank-accounts.component').then(
