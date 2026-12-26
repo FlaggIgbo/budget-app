@@ -484,7 +484,7 @@ export class RulesDialogComponent implements OnInit {
   // Form inputs
   formName = '';
   formField: 'merchant' | 'raw_description' | 'amount' | 'account' = 'merchant';
-  formOperator: any = 'contains';
+  formOperator: string = 'contains';
   formValue = '';
   formTargetCategory = '';
   formApplyToPast = true;
@@ -542,7 +542,7 @@ export class RulesDialogComponent implements OnInit {
     this.formName = rule.name;
     const cond = rule.conditions[0];
     if (cond) {
-      this.formField = (cond.field as any) || 'merchant';
+      this.formField = (cond.field as 'merchant' | 'raw_description' | 'amount' | 'account') || 'merchant';
       this.formOperator = cond.operator || 'contains';
       this.formValue = String(cond.value ?? '');
     }

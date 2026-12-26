@@ -17,14 +17,14 @@ export interface RuleCondition {
     | 'between'
     | 'incoming'
     | 'outgoing';
-  value?: any;
+  value?: string | number | boolean | null;
   direction?: 'incoming' | 'outgoing' | 'all';
 }
 
 export interface RuleAction {
   type: string;
   targetCategory: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface UserRule {
