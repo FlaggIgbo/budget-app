@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -25,7 +25,12 @@ import { ThemeService } from '../../services/theme.service';
     <div class="shell-layout">
       <mat-toolbar class="shell-toolbar">
         <div class="shell-toolbar-inner">
-          <a routerLink="/dashboard" class="shell-brand" aria-label="Budget App Home">
+          <a
+            routerLink="/dashboard"
+            class="shell-brand"
+            aria-label="Budget App Home"
+            (click)="closeMobileMenu()"
+          >
             <div class="shell-brand-icon">
               <mat-icon>account_balance_wallet</mat-icon>
             </div>
@@ -103,51 +108,76 @@ import { ThemeService } from '../../services/theme.service';
             >
               <mat-icon>{{ themeIcon() }}</mat-icon>
             </button>
+            <button
+              mat-icon-button
+              type="button"
+              class="btn-mobile-menu"
+              (click)="toggleMobileMenu()"
+              [attr.aria-expanded]="mobileMenuOpen()"
+              aria-controls="mobile-nav-menu"
+              aria-label="Toggle navigation menu"
+            >
+              <mat-icon>{{ mobileMenuOpen() ? 'close' : 'menu' }}</mat-icon>
+            </button>
           </div>
         </div>
       </mat-toolbar>
 
+      @if (mobileMenuOpen()) {
+        <div class="mobile-menu-backdrop" aria-hidden="true" (click)="closeMobileMenu()"></div>
+        <nav id="mobile-nav-menu" class="shell-mobile-menu" aria-label="Mobile navigation">
+          <a
+            routerLink="/dashboard"
+            routerLinkActive="mobile-nav-link--active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            class="mobile-nav-link"
+            (click)="closeMobileMenu()"
+          >
+            <mat-icon>home</mat-icon>
+            <span>Home</span>
+          </a>
+          <a
+            routerLink="/budgets"
+            routerLinkActive="mobile-nav-link--active"
+            class="mobile-nav-link"
+            (click)="closeMobileMenu()"
+          >
+            <mat-icon>pie_chart</mat-icon>
+            <span>Budgets</span>
+          </a>
+          <a
+            routerLink="/accounts"
+            routerLinkActive="mobile-nav-link--active"
+            class="mobile-nav-link"
+            (click)="closeMobileMenu()"
+          >
+            <mat-icon>account_balance</mat-icon>
+            <span>Accounts</span>
+          </a>
+          <a
+            routerLink="/chat"
+            routerLinkActive="mobile-nav-link--active"
+            class="mobile-nav-link"
+            (click)="closeMobileMenu()"
+          >
+            <mat-icon>auto_awesome</mat-icon>
+            <span>Assistant</span>
+          </a>
+          <a
+            routerLink="/profile"
+            routerLinkActive="mobile-nav-link--active"
+            class="mobile-nav-link"
+            (click)="closeMobileMenu()"
+          >
+            <mat-icon>person_outline</mat-icon>
+            <span>Profile</span>
+          </a>
+        </nav>
+      }
+
       <main class="shell-main">
         <router-outlet />
       </main>
-
-      <nav class="shell-bottom-nav" aria-label="Mobile navigation">
-        <a
-          routerLink="/dashboard"
-          routerLinkActive="bottom-tab--active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          class="bottom-tab"
-        >
-          <span class="bottom-tab-pill">
-            <mat-icon>home</mat-icon>
-          </span>
-          <span class="bottom-tab-label">Home</span>
-        </a>
-        <a routerLink="/budgets" routerLinkActive="bottom-tab--active" class="bottom-tab">
-          <span class="bottom-tab-pill">
-            <mat-icon>pie_chart</mat-icon>
-          </span>
-          <span class="bottom-tab-label">Budgets</span>
-        </a>
-        <a routerLink="/accounts" routerLinkActive="bottom-tab--active" class="bottom-tab">
-          <span class="bottom-tab-pill">
-            <mat-icon>account_balance</mat-icon>
-          </span>
-          <span class="bottom-tab-label">Accounts</span>
-        </a>
-        <a routerLink="/chat" routerLinkActive="bottom-tab--active" class="bottom-tab">
-          <span class="bottom-tab-pill">
-            <mat-icon>auto_awesome</mat-icon>
-          </span>
-          <span class="bottom-tab-label">Assistant</span>
-        </a>
-        <a routerLink="/profile" routerLinkActive="bottom-tab--active" class="bottom-tab">
-          <span class="bottom-tab-pill">
-            <mat-icon>person_outline</mat-icon>
-          </span>
-          <span class="bottom-tab-label">Profile</span>
-        </a>
-      </nav>
     </div>
   `,
   styles: [
@@ -166,7 +196,7 @@ import { ThemeService } from '../../services/theme.service';
         box-shadow: none;
         position: sticky;
         top: 0;
-        z-index: 100;
+        z-index: 120;
         height: 64px;
         padding: 0;
       }
@@ -223,14 +253,19 @@ import { ThemeService } from '../../services/theme.service';
       .shell-utilities {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 4px;
         flex-shrink: 0;
       }
 
-      .btn-theme-toggle {
+      .btn-theme-toggle,
+      .btn-mobile-menu {
         width: 44px;
         height: 44px;
         color: var(--mat-sys-on-surface-variant);
+      }
+
+      .btn-mobile-menu {
+        display: none;
       }
 
       .btn-install-app {
@@ -245,7 +280,8 @@ import { ThemeService } from '../../services/theme.service';
         min-width: 0;
       }
 
-      .shell-bottom-nav {
+      .mobile-menu-backdrop,
+      .shell-mobile-menu {
         display: none;
       }
 
@@ -255,72 +291,69 @@ import { ThemeService } from '../../services/theme.service';
         }
 
         .shell-toolbar-inner {
-          padding: 0 16px;
+          padding: 0 12px 0 16px;
         }
 
         .shell-desktop-nav {
           display: none;
         }
 
-        .shell-main {
-          padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-        }
-
-        .shell-bottom-nav {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          position: fixed;
-          bottom: 0;
-          left: 0;
-          right: 0;
-          z-index: 100;
-          background: var(--toolbar-bg);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          border-top: 1px solid var(--mat-sys-outline-variant);
-          padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-        }
-
-        .bottom-tab {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 3px;
-          min-height: 48px;
-          text-decoration: none;
-          color: var(--mat-sys-on-surface-variant);
-          font-size: 0.72rem;
-          font-weight: 500;
-          -webkit-tap-highlight-color: transparent;
-        }
-
-        .bottom-tab-pill {
+        .btn-mobile-menu {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 48px;
-          height: 28px;
-          border-radius: 999px;
+          color: var(--mat-sys-on-surface);
+        }
+
+        .mobile-menu-backdrop {
+          display: block;
+          position: fixed;
+          inset: 56px 0 0 0;
+          z-index: 105;
+          background: rgba(15, 23, 42, 0.32);
+        }
+
+        .shell-mobile-menu {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          position: fixed;
+          top: 56px;
+          left: 0;
+          right: 0;
+          z-index: 110;
+          padding: 10px 12px 14px;
+          background: var(--card-bg);
+          border-bottom: 1px solid var(--mat-sys-outline-variant);
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        }
+
+        .mobile-nav-link {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-height: 46px;
+          padding: 0 14px;
+          border-radius: 12px;
+          text-decoration: none;
+          color: var(--mat-sys-on-surface-variant);
+          font-size: 0.95rem;
+          font-weight: 500;
           transition:
             background-color 0.15s ease,
             color 0.15s ease;
         }
 
-        .bottom-tab-pill mat-icon {
+        .mobile-nav-link mat-icon {
           font-size: 20px;
           width: 20px;
           height: 20px;
         }
 
-        .bottom-tab--active {
-          color: var(--mat-sys-primary);
-          font-weight: 600;
-        }
-
-        .bottom-tab--active .bottom-tab-pill {
+        .mobile-nav-link--active {
           background-color: var(--mat-sys-primary-container);
           color: var(--mat-sys-on-primary-container);
+          font-weight: 600;
         }
       }
     `,
@@ -330,6 +363,7 @@ export class AppShellComponent {
   readonly theme = inject(ThemeService);
   private readonly pwa = inject(PwaService);
 
+  readonly mobileMenuOpen = signal(false);
   canInstallApp = computed(() => this.pwa.canInstall());
 
   themeIcon = computed(() => {
@@ -353,6 +387,14 @@ export class AppShellComponent {
     }
     return 'Theme: System (click for Light)';
   });
+
+  toggleMobileMenu(): void {
+    this.mobileMenuOpen.update((open) => !open);
+  }
+
+  closeMobileMenu(): void {
+    this.mobileMenuOpen.set(false);
+  }
 
   installApp(): void {
     this.pwa.promptInstall();

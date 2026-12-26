@@ -1180,6 +1180,14 @@ async function generateScreenshots() {
       await mobilePage.waitForSelector('.hero-card');
       await capturePage(mobilePage, 'mobile', 'budgets-page.png');
 
+      // Mobile expanded hamburger menu
+      await mobilePage.click('.btn-mobile-menu');
+      await mobilePage.waitForSelector('#mobile-nav-menu');
+      await applyDeterministicStyles(mobilePage);
+      await capturePage(mobilePage, 'mobile', 'mobile-nav-menu.png');
+      await mobilePage.click('.btn-mobile-menu');
+      await mobilePage.waitForSelector('#mobile-nav-menu', { state: 'hidden' });
+
       await mobilePage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(mobilePage);
       await mobilePage.waitForSelector('.enrollment-card');
