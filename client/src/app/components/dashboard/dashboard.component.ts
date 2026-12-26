@@ -26,6 +26,8 @@ import {
   TransactionDetailDialogComponent,
   TransactionDetailResult,
 } from './transaction-detail-dialog.component';
+import { RulesDialogComponent, RulesDialogData } from './rules-dialog.component';
+import { RuleService } from '../../services/rule.service';
 
 export interface InstitutionGroup {
   institutionName: string;
@@ -488,10 +490,21 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
 
         <mat-card appearance="outlined" class="section-card recent-transactions">
           <div class="txns-header">
-            <h2 class="heading-with-icon">
-              <mat-icon class="section-title-icon">receipt_long</mat-icon>
-              Recent Transactions
-            </h2>
+            <div class="txns-title-row">
+              <h2 class="heading-with-icon">
+                <mat-icon class="section-title-icon">receipt_long</mat-icon>
+                Recent Transactions
+              </h2>
+              <button
+                mat-stroked-button
+                type="button"
+                class="rules-btn"
+                (click)="openRulesDialog()"
+              >
+                <mat-icon>tune</mat-icon>
+                <span>Categorization Rules</span>
+              </button>
+            </div>
 
             <div class="filter-bar compact-density">
               <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
@@ -1281,6 +1294,21 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
         width: 100%;
         margin-bottom: 1rem;
       }
+      .txns-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .rules-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.85rem;
+        font-weight: 500;
+        height: 32px;
+        border-radius: 16px;
+      }
       .filter-bar {
         display: flex;
         align-items: center;
@@ -1500,6 +1528,7 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
 })
 export class DashboardComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
+  private readonly ruleService = inject(RuleService);
 
   readonly displayedColumns = ['date', 'description', 'category', 'status', 'amount'];
   netWorth = signal<NetWorthResponse | null>(null);
@@ -1824,6 +1853,19 @@ export class DashboardComponent implements OnInit {
       if (!result || txn.pending) {
         return;
       }
+
+      if (result.action === 'create_rule' && result.rulePrefill) {
+        this.openRulesDialog({
+          prefill: {
+            merchant: result.rulePrefill.merchant,
+            rawDescription: result.rulePrefill.rawDescription,
+            amount: result.rulePrefill.amount,
+            category: result.rulePrefill.category,
+          },
+        });
+        return;
+      }
+
       const patch: { category?: string; description?: string } = {};
       if (result.category && result.category !== this.effectiveCategory(txn)) {
         patch.category = result.category;
@@ -1850,10 +1892,24 @@ export class DashboardComponent implements OnInit {
           });
           this.loadDashboardData();
         },
-        error: () => {
-          // Leave existing state unchanged on server rejection
-        },
       });
+    });
+  }
+
+  openRulesDialog(data: RulesDialogData = {}) {
+    const ref = this.dialog.open(RulesDialogComponent, {
+      width: '600px',
+      maxWidth: '95vw',
+      data: {
+        ...data,
+        categories: data.categories || this.canonicalCategories(),
+      },
+    });
+
+    ref.afterClosed().subscribe((result?: { hasChanges: boolean }) => {
+      if (result?.hasChanges) {
+        this.loadDashboardData();
+      }
     });
   }
 

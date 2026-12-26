@@ -16,8 +16,15 @@ export interface TransactionDetailData {
 }
 
 export interface TransactionDetailResult {
-  description: string;
-  category: string;
+  action?: 'save' | 'create_rule';
+  description?: string;
+  category?: string;
+  rulePrefill?: {
+    merchant?: string;
+    rawDescription?: string;
+    amount?: number;
+    category?: string;
+  };
 }
 
 @Component({
@@ -119,7 +126,17 @@ export interface TransactionDetailResult {
       </mat-form-field>
     </mat-dialog-content>
 
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="detail-actions">
+      <button
+        mat-button
+        type="button"
+        class="create-rule-btn"
+        (click)="createRuleFromTransaction()"
+      >
+        <mat-icon>tune</mat-icon>
+        <span>Create rule…</span>
+      </button>
+      <span class="dialog-spacer"></span>
       <button mat-button type="button" (click)="dialogRef.close()">Cancel</button>
       <button mat-flat-button type="button" [disabled]="!canSave()" (click)="save()">
         Save changes
@@ -233,6 +250,14 @@ export interface TransactionDetailResult {
       .detail-field {
         width: 100%;
       }
+      .detail-actions {
+        display: flex;
+        align-items: center;
+        width: 100%;
+      }
+      .dialog-spacer {
+        flex: 1 1 auto;
+      }
     `,
   ],
 })
@@ -257,8 +282,21 @@ export class TransactionDetailDialogComponent {
       return;
     }
     this.dialogRef.close({
+      action: 'save',
       description: this.descriptionInput().trim(),
       category: this.selectedCategory(),
+    });
+  }
+
+  createRuleFromTransaction() {
+    this.dialogRef.close({
+      action: 'create_rule',
+      rulePrefill: {
+        merchant: this.descriptionInput().trim() || this.data.transaction.description,
+        rawDescription: this.data.transaction.rawDescription,
+        amount: this.data.transaction.amount,
+        category: this.selectedCategory(),
+      },
     });
   }
 }
