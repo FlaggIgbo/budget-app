@@ -440,7 +440,9 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         line-height: 1.5;
       }
       .btn-retry {
+        align-self: center;
         min-height: 40px;
+        padding: 0 1.5rem;
         border-radius: 10px !important;
         font-weight: 600;
       }
