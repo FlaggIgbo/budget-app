@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -174,7 +174,7 @@ const RESEND_COOLDOWN_SECONDS = 30;
                   mat-flat-button
                   type="submit"
                   class="btn"
-                  [disabled]="loading() || !otp.trim()"
+                  [disabled]="loading() || resending() || !otp.trim()"
                 >
                   @if (loading()) {
                     <mat-spinner diameter="20"></mat-spinner>
@@ -197,11 +197,24 @@ const RESEND_COOLDOWN_SECONDS = 30;
                     Resend code
                   }
                 </button>
-                <button mat-button type="button" class="btn-link" (click)="resetToPhone()">
+                <button
+                  mat-button
+                  type="button"
+                  class="btn-link btn-change-phone"
+                  (click)="resetToPhone()"
+                  [disabled]="loading() || resending()"
+                >
                   <mat-icon>arrow_back</mat-icon>
                   Change phone number
                 </button>
               </form>
+            }
+
+            @if (resendNotice(); as notice) {
+              <div class="resend-notice" role="status">
+                <mat-icon>check_circle_outline</mat-icon>
+                <span>{{ notice }}</span>
+              </div>
             }
 
             @if (error(); as err) {
@@ -385,11 +398,32 @@ const RESEND_COOLDOWN_SECONDS = 30;
       .btn-resend-otp {
         margin-top: 0;
       }
+      .btn-resend-otp:disabled {
+        opacity: 0.55;
+      }
       .btn-link mat-icon {
         font-size: 18px;
         width: 18px;
         height: 18px;
         margin-right: 0.25rem;
+      }
+      .resend-notice {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        background: var(--info-banner-bg);
+        border: 1px solid var(--info-banner-border);
+        padding: 0.65rem 1rem;
+        border-radius: 12px;
+        margin-top: 1rem;
+        color: var(--info-banner-text);
+        font-size: 0.875rem;
+        font-weight: 500;
+      }
+      .resend-notice mat-icon {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
       }
       .error-banner {
         display: flex;
@@ -422,6 +456,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   loading = signal(false);
   resending = signal(false);
   resendCooldown = signal(0);
+  resendNotice = signal<string | null>(null);
   error = signal<string | null>(null);
   sandbox = signal<{ phone: string; otp: string } | null>(null);
   readonly resendCountdownLabel = computed(() => {
@@ -433,6 +468,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly isProduction = environment.production;
   private otpAbortController: AbortController | null = null;
   private resendTimer: ReturnType<typeof setInterval> | null = null;
+  private resendSub: Subscription | null = null;
 
   constructor(
     private auth: AuthService,
@@ -443,6 +479,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.abortOtpListener();
     this.clearResendTimer();
+    this.cancelPendingResend();
   }
 
   ngOnInit() {
@@ -550,6 +587,8 @@ export class LoginComponent implements OnInit, OnDestroy {
   // Send SMS verification code and start WebOTP listener for autofill
   sendOtp() {
     this.abortOtpListener();
+    this.cancelPendingResend();
+    this.resendNotice.set(null);
     this.error.set(null);
     this.loading.set(true);
 
@@ -575,21 +614,40 @@ export class LoginComponent implements OnInit, OnDestroy {
     }
 
     this.abortOtpListener();
+    this.cancelPendingResend();
     this.error.set(null);
+    this.resendNotice.set(null);
     this.resending.set(true);
 
-    this.auth.sendOtp(this.phone).subscribe({
+    this.resendSub = this.auth.sendOtp(this.phone).subscribe({
       next: () => {
+        this.resendSub = null;
         this.resending.set(false);
+        if (this.step() !== 'otp') {
+          return;
+        }
+        this.otp = '';
+        this.resendNotice.set('A new verification code has been sent.');
         this.startResendCooldown();
         this.listenForSmsOtp();
       },
       error: (err) => {
+        this.resendSub = null;
         this.resending.set(false);
+        if (this.step() !== 'otp') {
+          return;
+        }
         const message = err?.error?.error || 'Failed to resend code';
         this.error.set(message);
       },
     });
+  }
+
+  private cancelPendingResend(): void {
+    if (this.resendSub) {
+      this.resendSub.unsubscribe();
+      this.resendSub = null;
+    }
   }
 
   private startResendCooldown(): void {
@@ -615,7 +673,12 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   // Verify SMS code: navigate to home page if account exists, or to sign up page if new user
   verifyOtp() {
+    if (this.loading() || this.resending()) {
+      return;
+    }
     this.abortOtpListener();
+    this.cancelPendingResend();
+    this.resendNotice.set(null);
     this.error.set(null);
     this.loading.set(true);
 
@@ -638,9 +701,11 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   resetToPhone() {
     this.abortOtpListener();
+    this.cancelPendingResend();
     this.clearResendTimer();
     this.resendCooldown.set(0);
     this.resending.set(false);
+    this.resendNotice.set(null);
     this.step.set('phone');
     this.otp = '';
     this.error.set(null);

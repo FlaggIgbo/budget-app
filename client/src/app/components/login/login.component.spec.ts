@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { LoginComponent } from './login.component';
 import { AuthService } from '../../services/auth.service';
 import { WebAuthnService } from '../../services/webauthn.service';
@@ -265,11 +265,17 @@ describe('LoginComponent', () => {
       expect(resendBtn.textContent).toContain('Resend code');
       expect(resendBtn.textContent).not.toContain('0:');
 
+      component.otp = '000000';
       resendBtn.click();
       fixture.detectChanges();
 
       expect(authServiceMock.sendOtp).toHaveBeenCalledTimes(2);
       expect(authServiceMock.sendOtp).toHaveBeenCalledWith('+15551234567');
+      expect(component.otp).toBe('');
+      expect(component.resendNotice()).toBe('A new verification code has been sent.');
+      expect(compiled.querySelector('.resend-notice')?.textContent).toContain(
+        'A new verification code has been sent.'
+      );
       expect(component.resending()).toBeFalse();
       expect(component.resendCooldown()).toBe(30);
       expect(resendBtn.disabled).toBeTrue();
@@ -329,6 +335,50 @@ describe('LoginComponent', () => {
       component.sendOtp();
       fixture.detectChanges();
       expect(component.resendCooldown()).toBe(30);
+    } finally {
+      fixture.destroy();
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('disables verification while resending and cancels pending resend when returning to phone step', () => {
+    jasmine.clock().install();
+    try {
+      const pendingResend$ = new Subject<{ ok: boolean }>();
+      authServiceMock.sendOtp.and.returnValues(of({ ok: true }), pendingResend$.asObservable());
+
+      component.phone = '+15551234567';
+      component.sendOtp();
+      jasmine.clock().tick(30000);
+      component.otp = '123456';
+      fixture.detectChanges();
+
+      const compiled = fixture.nativeElement as HTMLElement;
+      const resendBtn = compiled.querySelector('.btn-resend-otp') as HTMLButtonElement;
+      const submitBtn = compiled.querySelector('button[type="submit"]') as HTMLButtonElement;
+      const changePhoneBtn = compiled.querySelector('.btn-change-phone') as HTMLButtonElement;
+
+      resendBtn.click();
+      fixture.detectChanges();
+
+      expect(component.resending()).toBeTrue();
+      expect(submitBtn.disabled).toBeTrue();
+      expect(changePhoneBtn.disabled).toBeTrue();
+
+      component.verifyOtp();
+      expect(authServiceMock.verifyOtp).not.toHaveBeenCalled();
+
+      component.resetToPhone();
+      fixture.detectChanges();
+
+      pendingResend$.next({ ok: true });
+      pendingResend$.complete();
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('phone');
+      expect(component.resending()).toBeFalse();
+      expect(component.resendCooldown()).toBe(0);
+      expect(component.resendNotice()).toBeNull();
     } finally {
       fixture.destroy();
       jasmine.clock().uninstall();
