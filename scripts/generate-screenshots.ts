@@ -1058,6 +1058,15 @@ async function generateScreenshots() {
       await applyDeterministicStyles(profileWithPasskeyPage);
       await profileWithPasskeyPage.waitForSelector('.btn-delete-passkey');
       await capturePage(profileWithPasskeyPage, 'desktop', 'profile-page-with-passkey.png');
+
+      // Dialog: Confirm delete passkey
+      await profileWithPasskeyPage.click('.btn-delete-passkey');
+      await profileWithPasskeyPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(profileWithPasskeyPage);
+      await captureComponent(
+        profileWithPasskeyPage.locator('.mat-mdc-dialog-container'),
+        'profile-delete-passkey-dialog.png'
+      );
       await profileWithPasskeyPage.close();
 
       // Open Email Verification Card

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { ProfileComponent } from './profile.component';
 import { UserService } from '../../services/user.service';
@@ -203,13 +204,46 @@ describe('ProfileComponent', () => {
     expect(compiled.querySelector('.btn-add-passkey')).toBeNull();
     expect(compiled.querySelector('.btn-delete-passkey')).toBeTruthy();
 
-    component.deletePasskey();
+    const dialog = TestBed.inject(MatDialog);
+    const openSpy = spyOn(dialog, 'open').and.returnValue({
+      afterClosed: () => of(true),
+    } as ReturnType<MatDialog['open']>);
+
+    component.confirmDeletePasskey();
     fixture.detectChanges();
 
+    expect(openSpy).toHaveBeenCalled();
     expect(userServiceMock.deletePasskey).toHaveBeenCalled();
     expect(component.profile()?.hasPasskey).toBeFalse();
     expect(compiled.querySelector('.btn-add-passkey')).toBeTruthy();
     expect(compiled.querySelector('.btn-delete-passkey')).toBeNull();
+  });
+
+  it('should keep the passkey when the delete confirmation is cancelled', () => {
+    component.profile.set({
+      id: 'usr_1',
+      firstName: 'Alex',
+      lastName: 'Demo',
+      phone: '+15551234567',
+      email: 'alex@budgetapp.local',
+      hasPasskey: true,
+      passkeyCreatedAt: '2026-11-19T12:00:00.000Z',
+    });
+    fixture.detectChanges();
+
+    const dialog = TestBed.inject(MatDialog);
+    spyOn(dialog, 'open').and.returnValue({
+      afterClosed: () => of(false),
+    } as ReturnType<MatDialog['open']>);
+
+    component.confirmDeletePasskey();
+    fixture.detectChanges();
+
+    expect(userServiceMock.deletePasskey).not.toHaveBeenCalled();
+    expect(component.profile()?.hasPasskey).toBeTrue();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.btn-delete-passkey')
+    ).toBeTruthy();
   });
 
   it('should allow changing email address with OTP confirmation', () => {
