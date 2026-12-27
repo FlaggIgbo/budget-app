@@ -771,6 +771,16 @@ async function generateScreenshots() {
         locale: 'en-US',
       });
       await setupApiMockRoutes(loginPage, { authenticated: false });
+      // Freeze the 1-second resend countdown interval so baseline captures are deterministic
+      await loginPage.addInitScript(() => {
+        const realSetInterval = window.setInterval.bind(window);
+        window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+          if (timeout === 1000) {
+            return 0;
+          }
+          return realSetInterval(handler, timeout, ...args);
+        }) as typeof window.setInterval;
+      });
       await loginPage.goto(`${baseUrl}/login`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(loginPage);
       await loginPage.waitForSelector('.login .card');
@@ -795,7 +805,7 @@ async function generateScreenshots() {
       await loginPage.waitForSelector('#otp');
       await applyDeterministicStyles(loginPage);
 
-      // Component: Login Card (OTP input)
+      // Component: Login Card (OTP input with resend countdown)
       await captureComponent(loginPage.locator('.login .card'), 'login-card-otp.png');
 
       // Page: Login Page (OTP step)
