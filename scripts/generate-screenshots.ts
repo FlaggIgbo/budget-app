@@ -995,6 +995,17 @@ async function generateScreenshots() {
 
       // Page: Bank Accounts Page (Connected)
       await capturePage(accountsPage, 'desktop', 'bank-accounts-page.png');
+
+      // Dialog: Confirm bank disconnect
+      await accountsPage.locator('.btn-disconnect').first().click();
+      await accountsPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(accountsPage);
+      await captureComponent(
+        accountsPage.locator('.mat-mdc-dialog-container'),
+        'disconnect-confirm-dialog.png'
+      );
+      await accountsPage.keyboard.press('Escape');
+      await accountsPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
       await accountsPage.close();
 
       // Page: Bank Accounts Page (Empty state)
