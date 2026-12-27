@@ -59,15 +59,10 @@ export interface TransactionDetailResult {
           {{ data.transaction.amount > 0 ? '+' : '' }}{{ data.transaction.amount | currency }}
         </span>
         <div class="detail-badges">
-          <span
-            class="status-pill"
-            [class.status-pill--income]="data.transaction.amount > 0"
-            [class.status-pill--neutral]="data.transaction.amount <= 0"
-          >
-            {{ data.transaction.amount > 0 ? 'Inflow' : 'Outflow' }}
-          </span>
           @if (isPending) {
             <span class="status-pill status-pill--warning">Pending</span>
+          } @else {
+            <span class="status-pill status-pill--neutral">Confirmed</span>
           }
         </div>
       </div>

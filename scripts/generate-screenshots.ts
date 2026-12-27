@@ -122,6 +122,7 @@ const MOCK_DASHBOARD_SUMMARY = {
       description: 'Blue Bottle Coffee',
       amount: -18.5,
       category: 'Food And Drink',
+      pending: true,
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
