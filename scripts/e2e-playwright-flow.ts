@@ -566,6 +566,8 @@ async function runE2EForProfile(
     console.log('   ✓ Added passkey from Profile page');
 
     await page.click('.btn-delete-passkey');
+    await page.waitForSelector('.btn-confirm-delete-passkey');
+    await page.click('.btn-confirm-delete-passkey');
     await page.waitForSelector('.btn-add-passkey');
     console.log('   ✅ Deleted passkey from Profile page');
 
