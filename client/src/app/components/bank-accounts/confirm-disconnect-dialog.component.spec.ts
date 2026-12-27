@@ -23,6 +23,15 @@ describe('ConfirmDisconnectDialogComponent', () => {
     fixture.detectChanges();
   });
 
+  it('warns that disconnecting permanently deletes synced history and limits reconnection recovery', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).toContain('Disconnect Chase?');
+    expect(text).toContain('permanently deletes');
+    expect(text).toContain('all synced transaction history');
+    expect(text).toContain('Automatic syncing will stop immediately');
+    expect(text).toContain('only import transactions that Plaid still provides');
+  });
+
   it('renders the destructive disconnect action with explicit error styling instead of legacy warn color', () => {
     const confirmBtn = (fixture.nativeElement as HTMLElement).querySelector(
       '.btn-confirm-disconnect'
@@ -38,13 +47,17 @@ describe('ConfirmDisconnectDialogComponent', () => {
     const confirmBtn = (fixture.nativeElement as HTMLElement).querySelector(
       '.btn-confirm-disconnect'
     ) as HTMLButtonElement;
-    confirmBtn.click();
-    expect(closeSpy).toHaveBeenCalledWith(true);
-
     const cancelBtn = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('button')
     ).find((btn) => btn.textContent?.trim() === 'Cancel') as HTMLButtonElement;
+
+    expect(cancelBtn).toBeTruthy();
+    expect(confirmBtn).toBeTruthy();
+
     cancelBtn.click();
     expect(closeSpy).toHaveBeenCalledWith(false);
+
+    confirmBtn.click();
+    expect(closeSpy).toHaveBeenCalledWith(true);
   });
 });

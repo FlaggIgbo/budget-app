@@ -630,7 +630,15 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                                 }}</mat-icon>
                               </div>
                               <div class="txn-main">
-                                <span class="txn-desc">{{ t.description }}</span>
+                                <div class="txn-desc-row">
+                                  <span class="txn-desc">{{ t.description }}</span>
+                                  @if (t.pending) {
+                                    <span
+                                      class="status-pill status-pill--warning status-pill--compact"
+                                      >Pending</span
+                                    >
+                                  }
+                                </div>
                                 @if (t.institutionName || t.accountName) {
                                   <span class="txn-account-sub">
                                     {{ t.institutionName || '' }}
@@ -654,23 +662,6 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
                               }}</mat-icon>
                               <span>{{ effectiveCategory(t) }}</span>
                             </span>
-                          </td>
-                        </ng-container>
-
-                        <ng-container matColumnDef="status">
-                          <th mat-header-cell *matHeaderCellDef class="col-center">Status</th>
-                          <td mat-cell *matCellDef="let t" class="col-center">
-                            @if (t.pending) {
-                              <span class="status-pill status-pill--warning">Pending</span>
-                            } @else {
-                              <span
-                                class="status-pill"
-                                [class.status-pill--income]="t.amount > 0"
-                                [class.status-pill--neutral]="t.amount <= 0"
-                              >
-                                {{ t.amount > 0 ? 'Inflow' : 'Outflow' }}
-                              </span>
-                            }
                           </td>
                         </ng-container>
 
@@ -1449,9 +1440,6 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
       .col-left {
         text-align: left;
       }
-      .col-center {
-        text-align: center;
-      }
       .col-right {
         text-align: right;
       }
@@ -1485,6 +1473,17 @@ const CATEGORY_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777',
         display: flex;
         flex-direction: column;
         gap: 0.1rem;
+      }
+      .txn-desc-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .status-pill--compact {
+        padding: 0.1rem 0.45rem;
+        font-size: 0.68rem;
+        line-height: 1.2;
       }
       .txn-desc {
         font-weight: 600;
@@ -1590,7 +1589,7 @@ export class DashboardComponent implements OnInit {
   private readonly ruleService = inject(RuleService);
   private readonly budgetService = inject(BudgetService);
 
-  readonly displayedColumns = ['date', 'description', 'category', 'status', 'amount'];
+  readonly displayedColumns = ['date', 'description', 'category', 'amount'];
   netWorth = signal<NetWorthResponse | null>(null);
   netWorthError = signal(false);
   summary = signal<DashboardSummaryResponse | null>(null);
