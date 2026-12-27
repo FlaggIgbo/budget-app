@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +17,8 @@ import {
   normalizeUsPhone,
   UsPhoneValidatorDirective,
 } from '../../utils/validation.util';
+
+const RESEND_COOLDOWN_SECONDS = 30;
 
 @Component({
   selector: 'app-login',
@@ -178,6 +180,22 @@ import {
                     <mat-spinner diameter="20"></mat-spinner>
                   }
                   {{ loading() ? 'Verifying…' : 'Verify & Continue' }}
+                </button>
+                <button
+                  mat-button
+                  type="button"
+                  class="btn-link btn-resend-otp"
+                  (click)="resendOtp()"
+                  [disabled]="loading() || resending() || resendCooldown() > 0"
+                >
+                  <mat-icon>{{ resending() ? 'hourglass_empty' : 'refresh' }}</mat-icon>
+                  @if (resending()) {
+                    Sending new code…
+                  } @else if (resendCooldown() > 0) {
+                    Resend code in {{ resendCountdownLabel() }}
+                  } @else {
+                    Resend code
+                  }
                 </button>
                 <button mat-button type="button" class="btn-link" (click)="resetToPhone()">
                   <mat-icon>arrow_back</mat-icon>
@@ -364,6 +382,9 @@ import {
         font-size: 0.9rem;
         margin-top: 0.25rem;
       }
+      .btn-resend-otp {
+        margin-top: 0;
+      }
       .btn-link mat-icon {
         font-size: 18px;
         width: 18px;
@@ -399,10 +420,19 @@ export class LoginComponent implements OnInit, OnDestroy {
   otp = '';
   step = signal<'phone' | 'passkey' | 'otp'>('phone');
   loading = signal(false);
+  resending = signal(false);
+  resendCooldown = signal(0);
   error = signal<string | null>(null);
   sandbox = signal<{ phone: string; otp: string } | null>(null);
+  readonly resendCountdownLabel = computed(() => {
+    const seconds = this.resendCooldown();
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  });
   readonly isProduction = environment.production;
   private otpAbortController: AbortController | null = null;
+  private resendTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private auth: AuthService,
@@ -412,6 +442,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.abortOtpListener();
+    this.clearResendTimer();
   }
 
   ngOnInit() {
@@ -526,6 +557,7 @@ export class LoginComponent implements OnInit, OnDestroy {
       next: () => {
         this.step.set('otp');
         this.loading.set(false);
+        this.startResendCooldown();
         this.listenForSmsOtp();
       },
       error: (err) => {
@@ -534,6 +566,51 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
     });
+  }
+
+  // Request a fresh SMS code from the OTP step after the cooldown expires
+  resendOtp() {
+    if (this.loading() || this.resending() || this.resendCooldown() > 0) {
+      return;
+    }
+
+    this.abortOtpListener();
+    this.error.set(null);
+    this.resending.set(true);
+
+    this.auth.sendOtp(this.phone).subscribe({
+      next: () => {
+        this.resending.set(false);
+        this.startResendCooldown();
+        this.listenForSmsOtp();
+      },
+      error: (err) => {
+        this.resending.set(false);
+        const message = err?.error?.error || 'Failed to resend code';
+        this.error.set(message);
+      },
+    });
+  }
+
+  private startResendCooldown(): void {
+    this.clearResendTimer();
+    this.resendCooldown.set(RESEND_COOLDOWN_SECONDS);
+    this.resendTimer = setInterval(() => {
+      const nextSeconds = this.resendCooldown() - 1;
+      if (nextSeconds <= 0) {
+        this.resendCooldown.set(0);
+        this.clearResendTimer();
+      } else {
+        this.resendCooldown.set(nextSeconds);
+      }
+    }, 1000);
+  }
+
+  private clearResendTimer(): void {
+    if (this.resendTimer !== null) {
+      clearInterval(this.resendTimer);
+      this.resendTimer = null;
+    }
   }
 
   // Verify SMS code: navigate to home page if account exists, or to sign up page if new user
@@ -561,6 +638,9 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   resetToPhone() {
     this.abortOtpListener();
+    this.clearResendTimer();
+    this.resendCooldown.set(0);
+    this.resending.set(false);
     this.step.set('phone');
     this.otp = '';
     this.error.set(null);
