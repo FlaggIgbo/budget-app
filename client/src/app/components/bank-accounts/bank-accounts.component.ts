@@ -56,32 +56,61 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         </div>
       </header>
 
-      @if (config(); as cfg) {
-        @if (!cfg.plaidConfigured) {
-          <mat-card appearance="outlined" class="alert-card">
-            <mat-card-content class="alert-content">
-              <mat-icon class="alert-icon">warning_amber</mat-icon>
-              <div>
-                <strong>Plaid Integration Not Configured</strong>
-                <p>
-                  Add <code>PLAID_CLIENT_ID</code> and <code>PLAID_SECRET</code> to your server
-                  environment to link live institutions.
-                </p>
-              </div>
-            </mat-card-content>
-          </mat-card>
-        } @else {
-          <div class="action-banner">
-            <button
-              mat-flat-button
-              class="btn-connect"
-              (click)="connectBank()"
-              [disabled]="connecting()"
-            >
-              <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
-              {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
-            </button>
-          </div>
+      @if (loadingConfig()) {
+        <div class="config-loading" role="status" aria-live="polite">
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+          <span class="config-loading-text">Loading bank connection options…</span>
+        </div>
+      } @else if (configError()) {
+        <mat-card appearance="outlined" class="bank-config-error" role="alert">
+          <mat-card-content class="config-error-content">
+            <div class="config-error-icon" aria-hidden="true">
+              <mat-icon>cloud_off</mat-icon>
+            </div>
+            <div class="config-error-body">
+              <strong>Bank connections are temporarily unavailable</strong>
+              <p>{{ configError() }}</p>
+              <button
+                mat-stroked-button
+                type="button"
+                class="btn-retry-config"
+                (click)="loadConfig()"
+                [disabled]="loadingConfig()"
+              >
+                <mat-icon>refresh</mat-icon>
+                Try again
+              </button>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      } @else {
+        @if (config(); as cfg) {
+          @if (!cfg.plaidConfigured) {
+            <mat-card appearance="outlined" class="alert-card">
+              <mat-card-content class="alert-content">
+                <mat-icon class="alert-icon">warning_amber</mat-icon>
+                <div>
+                  <strong>Plaid Integration Not Configured</strong>
+                  <p>
+                    Add <code>PLAID_CLIENT_ID</code> and <code>PLAID_SECRET</code> to your server
+                    environment to link live institutions.
+                  </p>
+                </div>
+              </mat-card-content>
+            </mat-card>
+          } @else {
+            <div class="action-banner">
+              <button
+                mat-flat-button
+                class="btn-connect"
+                (click)="connectBank()"
+                [disabled]="connecting()"
+              >
+                <mat-icon>{{ connecting() ? 'sync' : 'add_link' }}</mat-icon>
+                {{ connecting() ? 'Connecting…' : 'Connect bank or credit card' }}
+              </button>
+            </div>
+          }
         }
       }
 
@@ -333,6 +362,55 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
       .btn-connect:hover:not([disabled]) {
         transform: translateY(-1px);
         box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
+      }
+      .config-loading {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin-bottom: 2rem;
+      }
+      .config-loading-text {
+        color: var(--text-muted);
+        font-size: 0.875rem;
+      }
+      .bank-config-error {
+        background: var(--danger-banner-bg) !important;
+        border: 1px solid var(--danger-banner-border) !important;
+        border-radius: 14px !important;
+        margin-bottom: 2rem;
+      }
+      .config-error-content {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85rem;
+        color: var(--danger-strong);
+        font-size: 0.9rem;
+      }
+      .config-error-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--danger-bg);
+        color: var(--danger-text);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .config-error-icon mat-icon {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+      }
+      .config-error-body p {
+        margin: 0.25rem 0 0.75rem;
+        color: var(--text-body);
+        line-height: 1.45;
+      }
+      .btn-retry-config {
+        border-color: var(--danger-banner-border) !important;
+        color: var(--danger-strong) !important;
+        font-weight: 600;
       }
       .alert-card {
         background: var(--alert-bg) !important;
@@ -637,6 +715,8 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
 })
 export class BankAccountsComponent implements OnInit {
   config = signal<BankConfig | null>(null);
+  loadingConfig = signal(true);
+  configError = signal<string | null>(null);
   enrollments = signal<BankEnrollment[]>([]);
   accountsByEnrollment = signal<Record<string, BankAccountItem[]>>({});
   loadingAccounts = signal<Set<string>>(new Set());
@@ -666,13 +746,30 @@ export class BankAccountsComponent implements OnInit {
 
   ngOnInit() {
     // Step 1: Get Plaid public configuration
-    this.bank.getConfig().subscribe({
-      next: (c) => this.config.set(c),
-      error: () => this.config.set({ plaidConfigured: false, plaidEnvironment: 'sandbox' }),
-    });
+    this.loadConfig();
 
     // Step 2: Load connected bank institutions
     this.loadEnrollments();
+  }
+
+  // Load bank connection configuration with a friendly, retryable error state
+  loadConfig() {
+    this.loadingConfig.set(true);
+    this.configError.set(null);
+    this.config.set(null);
+    this.bank.getConfig().subscribe({
+      next: (c) => {
+        this.config.set(c);
+        this.loadingConfig.set(false);
+      },
+      error: () => {
+        this.config.set(null);
+        this.configError.set(
+          "We couldn't load bank connection settings. Please check your connection and try again."
+        );
+        this.loadingConfig.set(false);
+      },
+    });
   }
 
   // Load user's connected bank list

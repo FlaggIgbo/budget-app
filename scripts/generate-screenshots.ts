@@ -355,6 +355,7 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     passkeyCreatedAt = hasPasskey ? '2026-11-15T12:00:00.000Z' : null,
     signupPasskeyOptionsStatus = 200,
     pushSubscriptionCount = 0,
+    configStatus = 200,
     holdEnrollments = false,
     enrollmentsStatus = 200,
     enrollmentsErrorMessage = 'We could not load your connected institutions. Please try again.',
@@ -398,6 +399,13 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     }
 
     if (pathname.endsWith('/api/config')) {
+      if (configStatus >= 400) {
+        return route.fulfill({
+          status: configStatus,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Bank connection settings unavailable' }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1076,6 +1084,20 @@ async function generateScreenshots() {
       await errorAccountsPage.waitForSelector('.load-error-card');
       await capturePage(errorAccountsPage, 'desktop', 'bank-accounts-page-load-error.png');
       await errorAccountsPage.close();
+
+      // Page: Bank Accounts Page (Bank connection config unavailable)
+      const configErrorAccountsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(configErrorAccountsPage, { authenticated: true, configStatus: 503 });
+      await configErrorAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(configErrorAccountsPage);
+      await configErrorAccountsPage.waitForSelector('.bank-config-error');
+      await capturePage(configErrorAccountsPage, 'desktop', 'bank-accounts-page-config-error.png');
+      await configErrorAccountsPage.close();
 
       // 4. Profile Page & Email Linking Components
       const profilePage = await browser.newPage({

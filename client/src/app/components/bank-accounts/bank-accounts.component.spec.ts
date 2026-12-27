@@ -3,7 +3,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { BankAccountsComponent } from './bank-accounts.component';
-import { BankService } from '../../services/bank.service';
+import { BankConfig, BankService } from '../../services/bank.service';
 
 describe('BankAccountsComponent', () => {
   let component: BankAccountsComponent;
@@ -88,6 +88,63 @@ describe('BankAccountsComponent', () => {
   it('should render link back to dashboard', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('a[routerLink="/dashboard"]')).toBeTruthy();
+  });
+
+  it('shows a loading indicator while bank connection config is loading', () => {
+    const pending = new Subject<BankConfig>();
+    bankServiceMock.getConfig.and.returnValue(pending.asObservable());
+
+    component.loadConfig();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.loadingConfig()).toBeTrue();
+    expect(compiled.querySelector('.config-loading')).toBeTruthy();
+    expect(compiled.querySelector('.btn-connect')).toBeNull();
+
+    pending.next({ plaidConfigured: true, plaidEnvironment: 'sandbox' });
+    pending.complete();
+    fixture.detectChanges();
+
+    expect(component.loadingConfig()).toBeFalse();
+    expect(compiled.querySelector('.config-loading')).toBeNull();
+    expect(compiled.querySelector('.btn-connect')).toBeTruthy();
+  });
+
+  it('shows a friendly retryable error instead of developer config text when config fails', () => {
+    bankServiceMock.getConfig.and.returnValue(
+      throwError(() => ({ status: 503, error: { error: 'Service unavailable' } }))
+    );
+
+    component.loadConfig();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.config()).toBeNull();
+    expect(component.configError()).toBe(
+      "We couldn't load bank connection settings. Please check your connection and try again."
+    );
+    expect(compiled.querySelector('.bank-config-error')).toBeTruthy();
+    expect(compiled.querySelector('.bank-config-error')?.textContent).toContain(
+      'Bank connections are temporarily unavailable'
+    );
+    expect(compiled.textContent).not.toContain('PLAID_CLIENT_ID');
+    expect(compiled.textContent).not.toContain('PLAID_SECRET');
+    expect(compiled.querySelector('.alert-card')).toBeNull();
+
+    bankServiceMock.getConfig.and.returnValue(
+      of({ plaidConfigured: true, plaidEnvironment: 'sandbox' })
+    );
+    const retryBtn = compiled.querySelector('.btn-retry-config') as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+
+    retryBtn.click();
+    fixture.detectChanges();
+
+    expect(bankServiceMock.getConfig).toHaveBeenCalledTimes(3);
+    expect(component.configError()).toBeNull();
+    expect(compiled.querySelector('.bank-config-error')).toBeNull();
+    expect(compiled.querySelector('.btn-connect')).toBeTruthy();
   });
 
   it('shows a loading state instead of the empty state while enrollments are loading', () => {
