@@ -32,20 +32,32 @@ describe('ConfirmDisconnectDialogComponent', () => {
     expect(text).toContain('only import transactions that Plaid still provides');
   });
 
+  it('renders the destructive disconnect action with explicit error styling instead of legacy warn color', () => {
+    const confirmBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.btn-confirm-disconnect'
+    ) as HTMLButtonElement;
+
+    expect(confirmBtn).toBeTruthy();
+    expect(confirmBtn.textContent?.trim()).toBe('Disconnect');
+    expect(confirmBtn.getAttribute('color')).toBeNull();
+    expect(confirmBtn.classList.contains('mat-mdc-unelevated-button')).toBeTrue();
+  });
+
   it('only closes with true when disconnect is confirmed', () => {
-    const buttons = Array.from(
+    const confirmBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.btn-confirm-disconnect'
+    ) as HTMLButtonElement;
+    const cancelBtn = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('button')
-    ) as HTMLButtonElement[];
-    const cancelBtn = buttons.find((btn) => btn.textContent?.trim() === 'Cancel');
-    const disconnectBtn = buttons.find((btn) => btn.textContent?.trim() === 'Disconnect');
+    ).find((btn) => btn.textContent?.trim() === 'Cancel') as HTMLButtonElement;
 
     expect(cancelBtn).toBeTruthy();
-    expect(disconnectBtn).toBeTruthy();
+    expect(confirmBtn).toBeTruthy();
 
-    cancelBtn?.click();
+    cancelBtn.click();
     expect(closeSpy).toHaveBeenCalledWith(false);
 
-    disconnectBtn?.click();
+    confirmBtn.click();
     expect(closeSpy).toHaveBeenCalledWith(true);
   });
 });

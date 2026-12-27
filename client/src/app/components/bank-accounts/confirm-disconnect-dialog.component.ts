@@ -32,7 +32,12 @@ export interface ConfirmDisconnectData {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" (click)="dialogRef.close(false)">Cancel</button>
-      <button mat-flat-button color="warn" type="button" (click)="dialogRef.close(true)">
+      <button
+        mat-flat-button
+        type="button"
+        class="btn-confirm-disconnect"
+        (click)="dialogRef.close(true)"
+      >
         Disconnect
       </button>
     </mat-dialog-actions>
@@ -47,7 +52,7 @@ export interface ConfirmDisconnectData {
         font-weight: 600;
       }
       .warn-icon {
-        color: var(--color-expense);
+        color: var(--mat-sys-error);
       }
       .dialog-body {
         margin: 0;
@@ -76,6 +81,11 @@ export interface ConfirmDisconnectData {
       }
       .dialog-note p {
         margin: 0;
+      }
+      .btn-confirm-disconnect {
+        background: var(--mat-sys-error) !important;
+        color: var(--mat-sys-on-error) !important;
+        font-weight: 600;
       }
     `,
   ],
