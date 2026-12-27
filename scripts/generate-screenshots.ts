@@ -757,7 +757,7 @@ async function seedOfflineMutationQueue(
   await page.goto(`${baseUrl}/manifest.webmanifest`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (items) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('budget-app-offline-db', 2);
+      const req = indexedDB.open('budget-app-offline-db', 3);
       req.onupgradeneeded = () => {
         const database = req.result;
         if (!database.objectStoreNames.contains('mutation_queue')) {
@@ -766,6 +766,13 @@ async function seedOfflineMutationQueue(
             autoIncrement: true,
           });
           store.createIndex('by_createdAt', 'createdAt', { unique: false });
+        }
+        if (!database.objectStoreNames.contains('dropped_actions')) {
+          const droppedStore = database.createObjectStore('dropped_actions', {
+            keyPath: 'id',
+            autoIncrement: true,
+          });
+          droppedStore.createIndex('by_droppedAt', 'droppedAt', { unique: false });
         }
         if (!database.objectStoreNames.contains('push_state')) {
           database.createObjectStore('push_state', { keyPath: 'key' });

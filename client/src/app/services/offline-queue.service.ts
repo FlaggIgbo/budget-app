@@ -2,8 +2,9 @@ import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
 export const OFFLINE_DB_NAME = 'budget-app-offline-db';
-export const OFFLINE_DB_VERSION = 2;
+export const OFFLINE_DB_VERSION = 3;
 export const MUTATION_STORE = 'mutation_queue';
+export const DROPPED_STORE = 'dropped_actions';
 export const PUSH_STATE_STORE = 'push_state';
 export const OFFLINE_SYNC_TAG = 'budget-app-offline-queue';
 const MAX_RETRIES = 5;
@@ -99,7 +100,9 @@ export class OfflineQueueService {
   private readonly replayedSubject = new Subject<OfflineQueueReplayResult>();
 
   private activeFlushPromise: Promise<OfflineQueueReplayResult> | null = null;
+  private queuedFlushPending = false;
   private memoryFallback: QueuedMutation[] = [];
+  private memoryDroppedFallback: DroppedMutationItem[] = [];
   private memoryIdSeq = 1;
 
   readonly isOnline = this.isOnlineSignal.asReadonly();
@@ -124,6 +127,8 @@ export class OfflineQueueService {
           const data = event.data as
             | ({ type: 'OFFLINE_QUEUE_UPDATED'; pendingCount?: number } & Record<string, unknown>)
             | ({ type: 'OFFLINE_QUEUE_REPLAYED' } & OfflineQueueReplayResult)
+            | { type: 'DROPPED_ACTION_DISMISSED'; id?: number }
+            | { type: 'DROPPED_ACTIONS_CLEARED' }
             | null;
           if (!data || typeof data !== 'object') {
             return;
@@ -135,12 +140,18 @@ export class OfflineQueueService {
             const dropped = data.dropped ?? [];
             this.pendingCountSignal.set(data.pendingCount ?? 0);
             this.syncingSignal.set(false);
-            this.recordDroppedActions(dropped);
+            void this.recordDroppedActions(dropped);
             this.replayedSubject.next({
               replayed: data.replayed ?? [],
               dropped,
               pendingCount: data.pendingCount ?? 0,
             });
+          } else if (data.type === 'DROPPED_ACTION_DISMISSED' && data.id !== undefined) {
+            this.droppedActionsSignal.update((items) =>
+              items.filter((item) => item.id !== data.id)
+            );
+          } else if (data.type === 'DROPPED_ACTIONS_CLEARED') {
+            this.droppedActionsSignal.set([]);
           }
         });
       }
@@ -150,6 +161,7 @@ export class OfflineQueueService {
   }
 
   private async initializeQueueState(): Promise<void> {
+    await this.refreshDroppedActions();
     const count = await this.refreshCount();
     if (count > 0 && this.isOnlineSignal()) {
       await this.flushQueue();
@@ -194,6 +206,13 @@ export class OfflineQueueService {
           });
           store.createIndex('by_createdAt', 'createdAt', { unique: false });
         }
+        if (!db.objectStoreNames.contains(DROPPED_STORE)) {
+          const droppedStore = db.createObjectStore(DROPPED_STORE, {
+            keyPath: 'id',
+            autoIncrement: true,
+          });
+          droppedStore.createIndex('by_droppedAt', 'droppedAt', { unique: false });
+        }
         if (!db.objectStoreNames.contains(PUSH_STATE_STORE)) {
           db.createObjectStore(PUSH_STATE_STORE, { keyPath: 'key' });
         }
@@ -234,19 +253,34 @@ export class OfflineQueueService {
     };
   }
 
-  // Run one IndexedDB request against the mutation queue store and close the DB
-  private async runMutationRequest<T>(
+  // Run one IndexedDB request against a specific store and close the DB
+  private async runStoreRequest<T>(
+    storeName: string,
     mode: IDBTransactionMode,
     makeRequest: (store: IDBObjectStore) => IDBRequest<T>
   ): Promise<T> {
     const db = await this.openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(MUTATION_STORE, mode);
-      const req = makeRequest(tx.objectStore(MUTATION_STORE));
+      const tx = db.transaction(storeName, mode);
+      const req = makeRequest(tx.objectStore(storeName));
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => db.close();
     });
+  }
+
+  private async runMutationRequest<T>(
+    mode: IDBTransactionMode,
+    makeRequest: (store: IDBObjectStore) => IDBRequest<T>
+  ): Promise<T> {
+    return this.runStoreRequest<T>(MUTATION_STORE, mode, makeRequest);
+  }
+
+  private async runDroppedRequest<T>(
+    mode: IDBTransactionMode,
+    makeRequest: (store: IDBObjectStore) => IDBRequest<T>
+  ): Promise<T> {
+    return this.runStoreRequest<T>(DROPPED_STORE, mode, makeRequest);
   }
 
   async listQueued(): Promise<QueuedMutation[]> {
@@ -257,6 +291,27 @@ export class OfflineQueueService {
     const result = await this.runMutationRequest('readonly', (store) => store.getAll());
     const items = Array.isArray(result) ? (result as QueuedMutation[]) : [];
     items.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+    return items;
+  }
+
+  async listDroppedActions(): Promise<DroppedMutationItem[]> {
+    if (!this.hasIndexedDb()) {
+      return [...this.memoryDroppedFallback];
+    }
+
+    try {
+      const result = await this.runDroppedRequest('readonly', (store) => store.getAll());
+      const items = Array.isArray(result) ? (result as DroppedMutationItem[]) : [];
+      items.sort((a, b) => (b.droppedAt ?? 0) - (a.droppedAt ?? 0));
+      return items;
+    } catch {
+      return [...this.memoryDroppedFallback];
+    }
+  }
+
+  async refreshDroppedActions(): Promise<DroppedMutationItem[]> {
+    const items = await this.listDroppedActions();
+    this.droppedActionsSignal.set(items);
     return items;
   }
 
@@ -279,6 +334,21 @@ export class OfflineQueueService {
 
     await this.runMutationRequest('readwrite', (store) => store.clear());
     this.pendingCountSignal.set(0);
+  }
+
+  async clearDroppedActions(): Promise<void> {
+    if (!this.hasIndexedDb()) {
+      this.memoryDroppedFallback = [];
+      this.droppedActionsSignal.set([]);
+      return;
+    }
+
+    try {
+      await this.runDroppedRequest('readwrite', (store) => store.clear());
+    } catch {
+      // Ignore
+    }
+    this.droppedActionsSignal.set([]);
   }
 
   async registerBackgroundSync(): Promise<boolean> {
@@ -309,21 +379,30 @@ export class OfflineQueueService {
   // or directly from IndexedDB when no Service Worker controller is active.
   async flushQueue(): Promise<OfflineQueueReplayResult> {
     if (this.activeFlushPromise) {
+      this.queuedFlushPending = true;
       return this.activeFlushPromise;
     }
 
     this.syncingSignal.set(true);
     this.activeFlushPromise = (async () => {
-      const swResult = await this.tryFlushViaServiceWorker();
-      if (swResult) {
-        this.pendingCountSignal.set(swResult.pendingCount);
-        this.recordDroppedActions(swResult.dropped);
-        return swResult;
-      }
-      return await this.flushQueueDirectly();
+      let finalResult: OfflineQueueReplayResult = { replayed: [], dropped: [], pendingCount: 0 };
+      do {
+        this.queuedFlushPending = false;
+        const swResult = await this.tryFlushViaServiceWorker();
+        if (swResult) {
+          this.pendingCountSignal.set(swResult.pendingCount);
+          await this.recordDroppedActions(swResult.dropped);
+          finalResult = swResult;
+        } else {
+          finalResult = await this.flushQueueDirectly();
+        }
+      } while (this.queuedFlushPending && this.isOnlineSignal() && this.pendingCountSignal() > 0);
+
+      return finalResult;
     })().finally(() => {
       this.syncingSignal.set(false);
       this.activeFlushPromise = null;
+      this.queuedFlushPending = false;
     });
 
     return this.activeFlushPromise;
@@ -410,7 +489,7 @@ export class OfflineQueueService {
           if (item.id !== undefined) {
             await this.deleteRecord(item.id);
           }
-          dropped.push({
+          const droppedItem: DroppedMutationItem = {
             id: item.id,
             url: item.url,
             method: item.method,
@@ -420,7 +499,8 @@ export class OfflineQueueService {
             responseBody,
             retries: item.retries || 0,
             droppedAt: Date.now(),
-          });
+          };
+          dropped.push(droppedItem);
           continue;
         }
 
@@ -429,7 +509,7 @@ export class OfflineQueueService {
           if (item.id !== undefined) {
             await this.deleteRecord(item.id);
           }
-          dropped.push({
+          const droppedItem: DroppedMutationItem = {
             id: item.id,
             url: item.url,
             method: item.method,
@@ -439,7 +519,8 @@ export class OfflineQueueService {
             responseBody,
             retries: nextRetries,
             droppedAt: Date.now(),
-          });
+          };
+          dropped.push(droppedItem);
         } else {
           await this.updateRecord({ ...item, retries: nextRetries });
           break;
@@ -452,7 +533,7 @@ export class OfflineQueueService {
 
     const pendingCount = await this.refreshCount();
     const result: OfflineQueueReplayResult = { replayed, dropped, pendingCount };
-    this.recordDroppedActions(dropped);
+    await this.recordDroppedActions(dropped);
     if (replayed.length > 0 || dropped.length > 0) {
       this.replayedSubject.next(result);
     }
@@ -466,9 +547,27 @@ export class OfflineQueueService {
     return `${item.method}:${item.url}:${item.status}:${item.droppedAt ?? 'unknown'}`;
   }
 
-  private recordDroppedActions(items: DroppedMutationItem[]): void {
+  recordDroppedActions(items: DroppedMutationItem[]): void {
     if (items.length === 0) {
       return;
+    }
+
+    for (const item of items) {
+      if (this.hasIndexedDb()) {
+        void this.runDroppedRequest('readwrite', (store) => store.put(item)).catch(() => {
+          // Ignore storage error
+        });
+      } else {
+        const key = this.droppedActionKey(item);
+        const idx = this.memoryDroppedFallback.findIndex(
+          (existing) => this.droppedActionKey(existing) === key
+        );
+        if (idx >= 0) {
+          this.memoryDroppedFallback[idx] = item;
+        } else {
+          this.memoryDroppedFallback.push(item);
+        }
+      }
     }
 
     const merged = [...this.droppedActionsSignal()];
@@ -484,8 +583,29 @@ export class OfflineQueueService {
     this.droppedActionsSignal.set(merged);
   }
 
-  dismissDroppedAction(item: DroppedMutationItem): void {
+  async dismissDroppedAction(item: DroppedMutationItem): Promise<void> {
     const key = this.droppedActionKey(item);
+    if (item.id !== undefined) {
+      if (this.hasIndexedDb()) {
+        try {
+          await this.runDroppedRequest('readwrite', (store) => store.delete(item.id!));
+        } catch {
+          // Ignore
+        }
+      }
+      this.memoryDroppedFallback = this.memoryDroppedFallback.filter((i) => i.id !== item.id);
+      if (
+        typeof navigator !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        navigator.serviceWorker?.controller
+      ) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'DISMISS_DROPPED_ACTION',
+          id: item.id,
+        });
+      }
+    }
+
     this.droppedActionsSignal.update((items) =>
       items.filter((existing) => this.droppedActionKey(existing) !== key)
     );
@@ -495,19 +615,15 @@ export class OfflineQueueService {
   async retryDroppedAction(item: DroppedMutationItem): Promise<void> {
     const method = item.method.toUpperCase() as QueuedMutation['method'];
     if (!WRITE_METHODS.has(method)) {
-      this.dismissDroppedAction(item);
+      await this.dismissDroppedAction(item);
       return;
     }
 
-    const hadActiveFlush = this.activeFlushPromise !== null;
     await this.enqueue(method, item.url, item.body ?? null, item.headers ?? {});
-    this.dismissDroppedAction(item);
+    await this.dismissDroppedAction(item);
 
     if (this.isOnlineSignal()) {
       await this.flushQueue();
-      if (hadActiveFlush && this.isOnlineSignal() && this.pendingCountSignal() > 0) {
-        await this.flushQueue();
-      }
     }
   }
 

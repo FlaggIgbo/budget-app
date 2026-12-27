@@ -18,17 +18,13 @@ describe('OfflineQueueService & ApiService Offline Queueing (IndexedDB)', () => 
     apiService = TestBed.inject(ApiService);
     httpMock = TestBed.inject(HttpTestingController);
     await queueService.clearQueue();
-    for (const item of queueService.droppedActions()) {
-      queueService.dismissDroppedAction(item);
-    }
+    await queueService.clearDroppedActions();
   });
 
   afterEach(async () => {
     httpMock.verify();
     await queueService.clearQueue();
-    for (const item of queueService.droppedActions()) {
-      queueService.dismissDroppedAction(item);
-    }
+    await queueService.clearDroppedActions();
   });
 
   it('queues bank sync, chat, disconnects, and general non-auth writes while excluding auth/OTP/passkey/Plaid link routes', () => {
@@ -230,9 +226,28 @@ describe('OfflineQueueService & ApiService Offline Queueing (IndexedDB)', () => 
     await queueService.flushQueueDirectly();
     expect(queueService.droppedActions().length).toBe(1);
 
-    queueService.dismissDroppedAction(queueService.droppedActions()[0]);
+    await queueService.dismissDroppedAction(queueService.droppedActions()[0]);
 
     expect(queueService.droppedActions().length).toBe(0);
+  });
+
+  it('persists dropped actions in IndexedDB so they survive service re-initialization', async () => {
+    await queueService.enqueue('DELETE', '/api/bank/enrollments/enr_chase', null);
+    spyOn(window, 'fetch').and.callFake(async () => {
+      return new Response(JSON.stringify({ error: 'Enrollment not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    await queueService.flushQueueDirectly();
+    expect(queueService.droppedActions().length).toBe(1);
+
+    // Re-read directly from the persistent store
+    const stored = await queueService.listDroppedActions();
+    expect(stored.length).toBe(1);
+    expect(stored[0].url).toBe('/api/bank/enrollments/enr_chase');
+    expect(stored[0].status).toBe(404);
   });
 
   it('deduplicates dropped mutations reported by service worker replay broadcasts', () => {
