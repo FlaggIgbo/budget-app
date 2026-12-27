@@ -199,4 +199,61 @@ describe('DashboardComponent', () => {
     expect(clearPasskeyWarningSpy).toHaveBeenCalled();
     expect(compiled.querySelector('.passkey-warning-banner')).toBeNull();
   });
+
+  it('omits status column and renders inline Pending pill only on pending transaction rows', () => {
+    expect(component.displayedColumns).toEqual(['date', 'description', 'category', 'amount']);
+
+    component.summary.set({
+      incomeVsExpenses: [],
+      spendingByCategory: [],
+      recentTransactions: [
+        {
+          id: 'txn_settled',
+          date: '2026-11-15',
+          description: 'Acme Corp Direct Deposit',
+          amount: 3225,
+          category: 'Income',
+          pending: false,
+          accountName: 'Checking',
+          institutionName: 'Chase',
+        },
+        {
+          id: 'txn_pending',
+          date: '2026-11-14',
+          description: 'Blue Bottle Coffee',
+          amount: -18.5,
+          category: 'Food & Drink',
+          pending: true,
+          accountName: 'Checking',
+          institutionName: 'Chase',
+        },
+      ],
+      quickStats: {
+        thisMonthIncome: 3225,
+        thisMonthExpenses: 18.5,
+        lastMonthIncome: 0,
+        lastMonthExpenses: 0,
+        ytdIncome: 3225,
+        ytdExpenses: 18.5,
+        momIncomeChangePct: 0,
+        momExpensesChangePct: 0,
+      },
+    });
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const headers = Array.from(compiled.querySelectorAll('.ledger-table th')).map((th) =>
+      th.textContent?.trim()
+    );
+    expect(headers).not.toContain('Status');
+
+    const rows = Array.from(compiled.querySelectorAll('.ledger-table tbody tr'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('.status-pill')).toBeNull();
+    expect(rows[0].textContent).not.toContain('Inflow');
+    expect(rows[1].querySelector('.txn-desc-row .status-pill')?.textContent?.trim()).toBe(
+      'Pending'
+    );
+    expect(rows[1].textContent).not.toContain('Outflow');
+  });
 });
