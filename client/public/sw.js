@@ -119,6 +119,22 @@ async function deleteMutation(id) {
   await runStoreRequest(MUTATION_STORE, 'readwrite', (store) => store.delete(id));
 }
 
+async function readResponseBody(res) {
+  try {
+    const text = await res.clone().text();
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function notifyClients(message) {
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of clients) {
@@ -172,6 +188,8 @@ async function flushOfflineQueue() {
           continue;
         }
 
+        const responseBody = await readResponseBody(res);
+
         // Permanent 4xx client error (except 408 timeout / 429 rate limit): remove so queue is not blocked
         if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
           await deleteMutation(item.id);
@@ -180,6 +198,11 @@ async function flushOfflineQueue() {
             url: item.url,
             method: item.method,
             status: res.status,
+            body: item.body,
+            headers,
+            responseBody,
+            retries: item.retries || 0,
+            droppedAt: Date.now(),
           });
           continue;
         }
@@ -188,7 +211,17 @@ async function flushOfflineQueue() {
         const nextRetries = (item.retries || 0) + 1;
         if (nextRetries >= MAX_RETRIES) {
           await deleteMutation(item.id);
-          dropped.push({ id: item.id, url: item.url, method: item.method, status: res.status });
+          dropped.push({
+            id: item.id,
+            url: item.url,
+            method: item.method,
+            status: res.status,
+            body: item.body,
+            headers,
+            responseBody,
+            retries: nextRetries,
+            droppedAt: Date.now(),
+          });
         } else {
           await updateMutation({ ...item, retries: nextRetries });
           break;

@@ -359,6 +359,7 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     holdEnrollments = false,
     enrollmentsStatus = 200,
     enrollmentsErrorMessage = 'We could not load your connected institutions. Please try again.',
+    rejectTransactionUpdate = false,
   } = options;
 
   await page.addInitScript(() => {
@@ -701,6 +702,16 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
       });
     }
 
+    if (pathname.endsWith('/api/bank/transactions/txn_2') && rejectTransactionUpdate) {
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'This transaction was removed by a newer bank sync and can no longer be updated.',
+        }),
+      });
+    }
+
     if (pathname.endsWith('/api/chat/ask')) {
       return route.fulfill({
         status: 200,
@@ -730,6 +741,55 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
       body: JSON.stringify({}),
     });
   });
+}
+
+async function seedOfflineMutationQueue(
+  page: Page,
+  baseUrl: string,
+  mutations: Array<{
+    url: string;
+    method: string;
+    body: unknown;
+    headers: Record<string, string>;
+  }>
+) {
+  // Load a non-app static file on the origin so IndexedDB can be seeded before Angular starts.
+  await page.goto(`${baseUrl}/manifest.webmanifest`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async (items) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('budget-app-offline-db', 2);
+      req.onupgradeneeded = () => {
+        const database = req.result;
+        if (!database.objectStoreNames.contains('mutation_queue')) {
+          const store = database.createObjectStore('mutation_queue', {
+            keyPath: 'id',
+            autoIncrement: true,
+          });
+          store.createIndex('by_createdAt', 'createdAt', { unique: false });
+        }
+        if (!database.objectStoreNames.contains('push_state')) {
+          database.createObjectStore('push_state', { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('mutation_queue', 'readwrite');
+      const store = tx.objectStore('mutation_queue');
+      for (const item of items) {
+        store.add({
+          ...item,
+          createdAt: Date.now(),
+          retries: 0,
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, mutations);
 }
 
 async function generateScreenshots() {
@@ -1038,6 +1098,43 @@ async function generateScreenshots() {
       await accountsPage.keyboard.press('Escape');
       await accountsPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
       await accountsPage.close();
+
+      // Component: Rejected offline actions banner with retry/dismiss
+      const rejectedActionsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(rejectedActionsPage, {
+        authenticated: true,
+        rejectTransactionUpdate: true,
+      });
+      // Disable the real service worker so replay runs directly through the mocked API route
+      await rejectedActionsPage.addInitScript(() => {
+        try {
+          delete (Navigator.prototype as unknown as Record<string, unknown>).serviceWorker;
+          delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+        } catch {
+          // Ignore if non-configurable
+        }
+      });
+      await seedOfflineMutationQueue(rejectedActionsPage, baseUrl, [
+        {
+          url: '/api/bank/transactions/txn_2',
+          method: 'PATCH',
+          body: { category: 'Shopping' },
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ]);
+      await rejectedActionsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(rejectedActionsPage);
+      await rejectedActionsPage.waitForSelector('.rejected-actions-banner');
+      await captureComponent(
+        rejectedActionsPage.locator('.rejected-actions-banner'),
+        'offline-rejected-actions-banner.png'
+      );
+      await rejectedActionsPage.close();
 
       // Page: Bank Accounts Page (Empty state)
       const emptyAccountsPage = await browser.newPage({

@@ -50,6 +50,27 @@ export interface DroppedMutationItem {
   url: string;
   method: string;
   status: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+  responseBody?: unknown;
+  retries?: number;
+  droppedAt?: number;
+}
+
+async function readResponseBody(res: Response): Promise<unknown> {
+  try {
+    const text = await res.clone().text();
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  } catch {
+    return null;
+  }
 }
 
 export interface OfflineQueueReplayResult {
@@ -74,6 +95,7 @@ export class OfflineQueueService {
   );
   private readonly pendingCountSignal = signal<number>(0);
   private readonly syncingSignal = signal<boolean>(false);
+  private readonly droppedActionsSignal = signal<DroppedMutationItem[]>([]);
   private readonly replayedSubject = new Subject<OfflineQueueReplayResult>();
 
   private activeFlushPromise: Promise<OfflineQueueReplayResult> | null = null;
@@ -83,6 +105,7 @@ export class OfflineQueueService {
   readonly isOnline = this.isOnlineSignal.asReadonly();
   readonly pendingCount = this.pendingCountSignal.asReadonly();
   readonly syncing = this.syncingSignal.asReadonly();
+  readonly droppedActions = this.droppedActionsSignal.asReadonly();
   readonly replayed$ = this.replayedSubject.asObservable();
 
   constructor() {
@@ -109,11 +132,13 @@ export class OfflineQueueService {
           if (data.type === 'OFFLINE_QUEUE_UPDATED' && typeof data.pendingCount === 'number') {
             this.pendingCountSignal.set(data.pendingCount);
           } else if (data.type === 'OFFLINE_QUEUE_REPLAYED') {
+            const dropped = data.dropped ?? [];
             this.pendingCountSignal.set(data.pendingCount ?? 0);
             this.syncingSignal.set(false);
+            this.recordDroppedActions(dropped);
             this.replayedSubject.next({
               replayed: data.replayed ?? [],
-              dropped: data.dropped ?? [],
+              dropped,
               pendingCount: data.pendingCount ?? 0,
             });
           }
@@ -292,6 +317,7 @@ export class OfflineQueueService {
       const swResult = await this.tryFlushViaServiceWorker();
       if (swResult) {
         this.pendingCountSignal.set(swResult.pendingCount);
+        this.recordDroppedActions(swResult.dropped);
         return swResult;
       }
       return await this.flushQueueDirectly();
@@ -379,6 +405,7 @@ export class OfflineQueueService {
           continue;
         }
 
+        const responseBody = await readResponseBody(res);
         if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
           if (item.id !== undefined) {
             await this.deleteRecord(item.id);
@@ -388,6 +415,11 @@ export class OfflineQueueService {
             url: item.url,
             method: item.method,
             status: res.status,
+            body: item.body,
+            headers,
+            responseBody,
+            retries: item.retries || 0,
+            droppedAt: Date.now(),
           });
           continue;
         }
@@ -402,6 +434,11 @@ export class OfflineQueueService {
             url: item.url,
             method: item.method,
             status: res.status,
+            body: item.body,
+            headers,
+            responseBody,
+            retries: nextRetries,
+            droppedAt: Date.now(),
           });
         } else {
           await this.updateRecord({ ...item, retries: nextRetries });
@@ -415,10 +452,63 @@ export class OfflineQueueService {
 
     const pendingCount = await this.refreshCount();
     const result: OfflineQueueReplayResult = { replayed, dropped, pendingCount };
+    this.recordDroppedActions(dropped);
     if (replayed.length > 0 || dropped.length > 0) {
       this.replayedSubject.next(result);
     }
     return result;
+  }
+
+  droppedActionKey(item: DroppedMutationItem): string {
+    if (item.id !== undefined) {
+      return `id:${item.id}`;
+    }
+    return `${item.method}:${item.url}:${item.status}:${item.droppedAt ?? 'unknown'}`;
+  }
+
+  private recordDroppedActions(items: DroppedMutationItem[]): void {
+    if (items.length === 0) {
+      return;
+    }
+
+    const merged = [...this.droppedActionsSignal()];
+    for (const item of items) {
+      const key = this.droppedActionKey(item);
+      const existingIndex = merged.findIndex((existing) => this.droppedActionKey(existing) === key);
+      if (existingIndex >= 0) {
+        merged[existingIndex] = item;
+      } else {
+        merged.push(item);
+      }
+    }
+    this.droppedActionsSignal.set(merged);
+  }
+
+  dismissDroppedAction(item: DroppedMutationItem): void {
+    const key = this.droppedActionKey(item);
+    this.droppedActionsSignal.update((items) =>
+      items.filter((existing) => this.droppedActionKey(existing) !== key)
+    );
+  }
+
+  // Re-queue a rejected mutation with its original payload and replay it when online
+  async retryDroppedAction(item: DroppedMutationItem): Promise<void> {
+    const method = item.method.toUpperCase() as QueuedMutation['method'];
+    if (!WRITE_METHODS.has(method)) {
+      this.dismissDroppedAction(item);
+      return;
+    }
+
+    const hadActiveFlush = this.activeFlushPromise !== null;
+    await this.enqueue(method, item.url, item.body ?? null, item.headers ?? {});
+    this.dismissDroppedAction(item);
+
+    if (this.isOnlineSignal()) {
+      await this.flushQueue();
+      if (hadActiveFlush && this.isOnlineSignal() && this.pendingCountSignal() > 0) {
+        await this.flushQueue();
+      }
+    }
   }
 
   private async addRecord(record: QueuedMutation): Promise<number> {

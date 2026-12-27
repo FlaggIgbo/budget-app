@@ -25,5 +25,54 @@
       }
     </div>
   }
+  @if (droppedActions().length > 0) {
+    <section class="rejected-actions-banner" role="alert" aria-live="assertive">
+      <div class="rejected-actions-summary">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <div>
+          <strong>
+            {{ droppedActions().length }} queued
+            {{ droppedActions().length === 1 ? 'action' : 'actions' }} couldn't be synced
+          </strong>
+          <p>
+            The server rejected
+            {{ droppedActions().length === 1 ? 'this change' : 'these changes' }}. Retry
+            {{ droppedActions().length === 1 ? 'it' : 'them' }} or dismiss to remove
+            {{ droppedActions().length === 1 ? 'this notice' : 'these notices' }}.
+          </p>
+        </div>
+      </div>
+      <ul class="rejected-actions-list">
+        @for (item of droppedActions(); track droppedActionKey(item)) {
+          <li class="rejected-action-item">
+            <div class="rejected-action-info">
+              <span class="rejected-action-label">{{ describeDroppedAction(item) }}</span>
+              <span class="rejected-action-detail">{{ droppedActionDetail(item) }}</span>
+            </div>
+            <div class="rejected-action-actions">
+              <button
+                mat-stroked-button
+                type="button"
+                class="btn-retry-dropped"
+                [disabled]="syncing()"
+                (click)="retryDroppedAction(item)"
+              >
+                <mat-icon>refresh</mat-icon>
+                Retry
+              </button>
+              <button
+                mat-button
+                type="button"
+                class="btn-dismiss-dropped"
+                (click)="dismissDroppedAction(item)"
+              >
+                Dismiss
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
   <router-outlet />
 </div>
