@@ -10,6 +10,8 @@ import { MatListModule } from '@angular/material/list';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatDialog } from '@angular/material/dialog';
+import { ConfirmDeletePasskeyDialogComponent } from './confirm-delete-passkey-dialog.component';
 import { UserService, UserProfile } from '../../services/user.service';
 import { WebAuthnService } from '../../services/webauthn.service';
 import { PushNotificationService } from '../../services/push-notification.service';
@@ -342,7 +344,7 @@ export type Profile = UserProfile;
                   mat-stroked-button
                   type="button"
                   class="btn-delete-passkey"
-                  (click)="deletePasskey()"
+                  (click)="confirmDeletePasskey()"
                   [disabled]="passkeyLoading()"
                 >
                   <mat-icon>delete_outline</mat-icon>
@@ -963,7 +965,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private userService: UserService,
     private webauthn: WebAuthnService,
     private posthog: PostHogService,
-    public pushService: PushNotificationService
+    public pushService: PushNotificationService,
+    private dialog: MatDialog
   ) {}
 
   ngOnDestroy() {
@@ -1178,6 +1181,25 @@ export class ProfileComponent implements OnInit, OnDestroy {
       );
       this.passkeyLoading.set(false);
     }
+  }
+
+  // Ask for confirmation before removing the user's passkey
+  confirmDeletePasskey() {
+    const current = this.profile();
+    if (!current?.hasPasskey) {
+      return;
+    }
+
+    const ref = this.dialog.open(ConfirmDeletePasskeyDialogComponent, {
+      width: '400px',
+      maxWidth: '92vw',
+      data: { phone: current.phone },
+    });
+    ref.afterClosed().subscribe((confirmed) => {
+      if (confirmed) {
+        this.deletePasskey();
+      }
+    });
   }
 
   // Delete an existing passkey from the user's account

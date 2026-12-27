@@ -122,6 +122,7 @@ const MOCK_DASHBOARD_SUMMARY = {
       description: 'Blue Bottle Coffee',
       amount: -18.5,
       category: 'Food And Drink',
+      pending: true,
       accountName: 'Blue Cash Preferred',
       institutionName: 'American Express',
     },
@@ -355,6 +356,9 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     signupPasskeyOptionsStatus = 200,
     pushSubscriptionCount = 0,
     configStatus = 200,
+    holdEnrollments = false,
+    enrollmentsStatus = 200,
+    enrollmentsErrorMessage = 'We could not load your connected institutions. Please try again.',
   } = options;
 
   await page.addInitScript(() => {
@@ -612,6 +616,16 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     }
 
     if (pathname.endsWith('/api/bank/enrollments')) {
+      if (holdEnrollments) {
+        return new Promise(() => {});
+      }
+      if (enrollmentsStatus >= 400) {
+        return route.fulfill({
+          status: enrollmentsStatus,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: enrollmentsErrorMessage }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -778,6 +792,16 @@ async function generateScreenshots() {
         locale: 'en-US',
       });
       await setupApiMockRoutes(loginPage, { authenticated: false });
+      // Freeze the 1-second resend countdown interval so baseline captures are deterministic
+      await loginPage.addInitScript(() => {
+        const realSetInterval = window.setInterval.bind(window);
+        window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+          if (timeout === 1000) {
+            return 0;
+          }
+          return realSetInterval(handler, timeout, ...args);
+        }) as typeof window.setInterval;
+      });
       await loginPage.goto(`${baseUrl}/login`, { waitUntil: 'networkidle' });
       await applyDeterministicStyles(loginPage);
       await loginPage.waitForSelector('.login .card');
@@ -802,7 +826,7 @@ async function generateScreenshots() {
       await loginPage.waitForSelector('#otp');
       await applyDeterministicStyles(loginPage);
 
-      // Component: Login Card (OTP input)
+      // Component: Login Card (OTP input with resend countdown)
       await captureComponent(loginPage.locator('.login .card'), 'login-card-otp.png');
 
       // Page: Login Page (OTP step)
@@ -1002,6 +1026,17 @@ async function generateScreenshots() {
 
       // Page: Bank Accounts Page (Connected)
       await capturePage(accountsPage, 'desktop', 'bank-accounts-page.png');
+
+      // Dialog: Confirm bank disconnect
+      await accountsPage.locator('.btn-disconnect').first().click();
+      await accountsPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(accountsPage);
+      await captureComponent(
+        accountsPage.locator('.mat-mdc-dialog-container'),
+        'disconnect-confirm-dialog.png'
+      );
+      await accountsPage.keyboard.press('Escape');
+      await accountsPage.waitForSelector('.mat-mdc-dialog-container', { state: 'hidden' });
       await accountsPage.close();
 
       // Page: Bank Accounts Page (Empty state)
@@ -1017,6 +1052,38 @@ async function generateScreenshots() {
       await emptyAccountsPage.waitForSelector('.bank-accounts');
       await capturePage(emptyAccountsPage, 'desktop', 'bank-accounts-page-empty.png');
       await emptyAccountsPage.close();
+
+      // Page: Bank Accounts Page (Loading state)
+      const loadingAccountsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(loadingAccountsPage, { authenticated: true, holdEnrollments: true });
+      await loadingAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'domcontentloaded' });
+      await applyDeterministicStyles(loadingAccountsPage);
+      await loadingAccountsPage.waitForSelector('.loading-state-card');
+      await capturePage(loadingAccountsPage, 'desktop', 'bank-accounts-page-loading.png');
+      await loadingAccountsPage.close();
+
+      // Page: Bank Accounts Page (Institution load error state)
+      const errorAccountsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(errorAccountsPage, {
+        authenticated: true,
+        enrollmentsStatus: 503,
+        enrollmentsErrorMessage: 'We could not load your connected institutions. Please try again.',
+      });
+      await errorAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(errorAccountsPage);
+      await errorAccountsPage.waitForSelector('.load-error-card');
+      await capturePage(errorAccountsPage, 'desktop', 'bank-accounts-page-load-error.png');
+      await errorAccountsPage.close();
 
       // Page: Bank Accounts Page (Bank connection config unavailable)
       const configErrorAccountsPage = await browser.newPage({
@@ -1079,6 +1146,15 @@ async function generateScreenshots() {
       await applyDeterministicStyles(profileWithPasskeyPage);
       await profileWithPasskeyPage.waitForSelector('.btn-delete-passkey');
       await capturePage(profileWithPasskeyPage, 'desktop', 'profile-page-with-passkey.png');
+
+      // Dialog: Confirm delete passkey
+      await profileWithPasskeyPage.click('.btn-delete-passkey');
+      await profileWithPasskeyPage.waitForSelector('.mat-mdc-dialog-container');
+      await applyDeterministicStyles(profileWithPasskeyPage);
+      await captureComponent(
+        profileWithPasskeyPage.locator('.mat-mdc-dialog-container'),
+        'profile-delete-passkey-dialog.png'
+      );
       await profileWithPasskeyPage.close();
 
       // Open Email Verification Card

@@ -12,11 +12,29 @@ describe('BankAccountsComponent', () => {
   let bankServiceMock: {
     getConfig: jasmine.Spy;
     listEnrollments: jasmine.Spy;
+    getAccounts: jasmine.Spy;
     createLinkToken: jasmine.Spy;
     openConnect: jasmine.Spy;
     exchangeToken: jasmine.Spy;
     logout: jasmine.Spy;
   };
+
+  const mockEnrollment = {
+    id: '1',
+    enrollmentId: 'enr_chase',
+    institutionName: 'Chase',
+    createdAt: '2026-11-01T12:00:00.000Z',
+  };
+
+  const mockAccounts = [
+    {
+      id: 'acc_chase_chk',
+      name: 'Total Checking',
+      last_four: '4421',
+      type: 'depository',
+      subtype: 'checking',
+    },
+  ];
 
   beforeEach(async () => {
     bankServiceMock = {
@@ -24,6 +42,7 @@ describe('BankAccountsComponent', () => {
         .createSpy('getConfig')
         .and.returnValue(of({ plaidConfigured: true, plaidEnvironment: 'sandbox' })),
       listEnrollments: jasmine.createSpy('listEnrollments').and.returnValue(of([])),
+      getAccounts: jasmine.createSpy('getAccounts').and.returnValue(of([])),
       createLinkToken: jasmine
         .createSpy('createLinkToken')
         .and.returnValue(of({ link_token: 'link-sandbox-123' })),
@@ -126,6 +145,82 @@ describe('BankAccountsComponent', () => {
     expect(component.configError()).toBeNull();
     expect(compiled.querySelector('.bank-config-error')).toBeNull();
     expect(compiled.querySelector('.btn-connect')).toBeTruthy();
+  });
+
+  it('shows a loading state instead of the empty state while enrollments are loading', () => {
+    const pending = new Subject<(typeof mockEnrollment)[]>();
+    bankServiceMock.listEnrollments.and.returnValue(pending.asObservable());
+
+    component.loadEnrollments();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.loading-state-card')).toBeTruthy();
+    expect(compiled.textContent).toContain('Loading connected institutions');
+    expect(compiled.querySelector('.empty-state-card')).toBeNull();
+    expect(compiled.querySelector('.count-badge')).toBeNull();
+
+    pending.next([]);
+    pending.complete();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.loading-state-card')).toBeNull();
+    expect(compiled.querySelector('.empty-state-card')).toBeTruthy();
+    expect(compiled.querySelector('.count-badge')?.textContent).toContain('0 linked');
+  });
+
+  it('shows a retryable error state instead of the empty state when enrollments fail to load', () => {
+    bankServiceMock.listEnrollments.and.returnValue(
+      throwError(() => ({ status: 503, error: { message: 'Bank service unavailable' } }))
+    );
+
+    component.loadEnrollments();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.load-error-card')).toBeTruthy();
+    expect(compiled.textContent).toContain("Couldn't load connected institutions");
+    expect(compiled.textContent).toContain('Bank service unavailable');
+    expect(compiled.querySelector('.empty-state-card')).toBeNull();
+    expect(compiled.querySelector('.count-badge')).toBeNull();
+
+    bankServiceMock.listEnrollments.and.returnValue(of([mockEnrollment]));
+    bankServiceMock.getAccounts.and.returnValue(of(mockAccounts));
+    const retryBtn = compiled.querySelector('.btn-retry') as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+
+    retryBtn.click();
+    fixture.detectChanges();
+
+    expect(bankServiceMock.listEnrollments).toHaveBeenCalledTimes(3);
+    expect(bankServiceMock.getAccounts).toHaveBeenCalledWith('enr_chase');
+    expect(compiled.querySelector('.load-error-card')).toBeNull();
+    expect(compiled.querySelector('.enrollment-card')).toBeTruthy();
+    expect(compiled.querySelector('.count-badge')?.textContent).toContain('1 linked');
+  });
+
+  it('shows an inline retryable error when an institution accounts fail to load', () => {
+    bankServiceMock.listEnrollments.and.returnValue(of([mockEnrollment]));
+    bankServiceMock.getAccounts.and.returnValue(
+      throwError(() => ({ status: 500, error: { error: 'Could not reach Plaid' } }))
+    );
+
+    component.loadEnrollments();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.accounts-error')).toBeTruthy();
+    expect(compiled.querySelector('.accounts-error')?.textContent).toContain(
+      'Could not reach Plaid'
+    );
+
+    bankServiceMock.getAccounts.and.returnValue(of(mockAccounts));
+    (compiled.querySelector('.btn-retry-accounts') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(bankServiceMock.getAccounts).toHaveBeenCalledTimes(2);
+    expect(compiled.querySelector('.accounts-error')).toBeNull();
+    expect(compiled.querySelector('.account .name')?.textContent).toContain('Total Checking');
   });
 
   it('should surface backend error.message when exchangeToken fails with global error handler payload', () => {
