@@ -41,6 +41,7 @@ describe('TransactionDetailDialogComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('TST* NOMANS LIC NY');
+    expect(el.querySelector('.detail-badges')?.textContent?.trim()).toBe('Confirmed');
     expect(component.isPending).toBeFalse();
     expect(component.canSave()).toBeTrue();
 
@@ -74,6 +75,7 @@ describe('TransactionDetailDialogComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(component.isPending).toBeTrue();
     expect(component.canSave()).toBeFalse();
+    expect(el.querySelector('.detail-badges')?.textContent?.trim()).toBe('Pending');
     expect(el.textContent).toContain('Pending transactions can be edited once they post.');
 
     component.save();
