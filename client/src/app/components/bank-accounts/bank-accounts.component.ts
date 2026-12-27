@@ -95,10 +95,37 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
       <section class="enrollments">
         <div class="section-title-row">
           <h2>Connected Institutions</h2>
-          <span class="count-badge">{{ enrollments().length }} linked</span>
+          @if (!loadingEnrollments() && !loadError()) {
+            <span class="count-badge">{{ enrollments().length }} linked</span>
+          }
         </div>
 
-        @if (enrollments().length === 0) {
+        @if (loadingEnrollments()) {
+          <mat-card
+            appearance="outlined"
+            class="loading-state-card"
+            role="status"
+            aria-live="polite"
+          >
+            <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+            <div class="loading-state-body">
+              <p class="loading-state-title">Loading connected institutions…</p>
+              <p class="loading-state-sub">Checking your linked bank accounts and balances.</p>
+            </div>
+          </mat-card>
+        } @else if (loadError()) {
+          <mat-card appearance="outlined" class="load-error-card" role="alert">
+            <div class="load-error-icon">
+              <mat-icon>cloud_off</mat-icon>
+            </div>
+            <h3>Couldn't load connected institutions</h3>
+            <p class="load-error-message">{{ loadError() }}</p>
+            <button mat-flat-button type="button" class="btn-retry" (click)="loadEnrollments()">
+              <mat-icon>refresh</mat-icon>
+              Try again
+            </button>
+          </mat-card>
+        } @else if (enrollments().length === 0) {
           <mat-card appearance="outlined" class="empty-state-card">
             <div class="empty-icon-wrap">
               <mat-icon>account_balance</mat-icon>
@@ -152,6 +179,19 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
                     <div class="loading-wrap">
                       <mat-progress-bar mode="indeterminate"></mat-progress-bar>
                       <p class="loading">Loading accounts…</p>
+                    </div>
+                  } @else if (accountErrors()[e.enrollmentId]) {
+                    <div class="accounts-error" role="alert">
+                      <mat-icon>error_outline</mat-icon>
+                      <span class="accounts-error-text">{{ accountErrors()[e.enrollmentId] }}</span>
+                      <button
+                        mat-button
+                        type="button"
+                        class="btn-retry-accounts"
+                        (click)="loadAccounts(e.enrollmentId)"
+                      >
+                        Retry
+                      </button>
                     </div>
                   } @else {
                     @if (accountsByEnrollment()[e.enrollmentId]; as accounts) {
@@ -346,6 +386,66 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         color: var(--text-secondary);
         border-radius: 20px;
       }
+      .loading-state-card {
+        background: var(--card-bg) !important;
+        border-radius: 16px !important;
+        border: 1px solid var(--card-border-subtle) !important;
+        overflow: hidden;
+        box-shadow: var(--card-shadow-elevated) !important;
+      }
+      .loading-state-body {
+        padding: 1.75rem 1.5rem;
+        text-align: center;
+      }
+      .loading-state-title {
+        margin: 0 0 0.35rem;
+        font-weight: 600;
+        color: var(--text-strong);
+      }
+      .loading-state-sub {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: 0.9rem;
+      }
+      .load-error-card {
+        padding: 2.25rem 1.5rem;
+        text-align: center;
+        background: var(--card-bg) !important;
+        border-radius: 16px !important;
+        border: 1px solid var(--danger-banner-border) !important;
+        box-shadow: var(--card-shadow-elevated) !important;
+      }
+      .load-error-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        margin: 0 auto 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--danger-bg);
+        color: var(--danger-text);
+      }
+      .load-error-card h3 {
+        margin: 0 0 0.5rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--text-strong);
+      }
+      .load-error-message {
+        margin: 0 auto 1.25rem;
+        max-width: 420px;
+        color: var(--text-muted);
+        font-size: 0.925rem;
+        line-height: 1.5;
+      }
+      .btn-retry {
+        align-self: center;
+        min-height: 40px;
+        padding: 0 1.5rem;
+        border-radius: 10px !important;
+        font-weight: 600;
+      }
       .empty-state-card {
         padding: 3rem 2rem;
         text-align: center;
@@ -505,6 +605,33 @@ import { extractApiErrorMessage } from '../../utils/http-error.util';
         font-size: 0.9rem;
         margin: 0.75rem 0 0;
       }
+      .accounts-error {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0.5rem 0 0.25rem;
+        padding: 0.6rem 0.75rem;
+        border-radius: 10px;
+        background: var(--danger-banner-bg);
+        border: 1px solid var(--danger-banner-border);
+        color: var(--danger-strong);
+        font-size: 0.875rem;
+      }
+      .accounts-error mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+      }
+      .accounts-error-text {
+        min-width: 0;
+      }
+      .btn-retry-accounts {
+        margin-left: auto;
+        color: var(--danger-strong) !important;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
     `,
   ],
 })
@@ -513,6 +640,9 @@ export class BankAccountsComponent implements OnInit {
   enrollments = signal<BankEnrollment[]>([]);
   accountsByEnrollment = signal<Record<string, BankAccountItem[]>>({});
   loadingAccounts = signal<Set<string>>(new Set());
+  loadingEnrollments = signal(true);
+  loadError = signal<string | null>(null);
+  accountErrors = signal<Record<string, string>>({});
   connecting = signal(false);
   disconnecting = signal<string | null>(null);
   error = signal<string | null>(null);
@@ -547,16 +677,23 @@ export class BankAccountsComponent implements OnInit {
 
   // Load user's connected bank list
   loadEnrollments() {
+    this.loadingEnrollments.set(true);
+    this.loadError.set(null);
     this.bank.listEnrollments().subscribe({
       next: (list) => {
         this.enrollments.set(list);
+        this.loadingEnrollments.set(false);
         for (const enrollment of list) {
           this.loadAccounts(enrollment.enrollmentId);
         }
       },
       error: (err) => {
-        const message = extractApiErrorMessage(err, 'Failed to load accounts');
-        this.error.set(message);
+        const message = extractApiErrorMessage(
+          err,
+          'Could not load connected institutions. Please try again.'
+        );
+        this.loadError.set(message);
+        this.loadingEnrollments.set(false);
       },
     });
   }
@@ -572,8 +709,20 @@ export class BankAccountsComponent implements OnInit {
     this.loadingAccounts.set(updatedSet);
   }
 
+  // Clear or set a per-enrollment account loading error
+  setAccountError(enrollmentId: string, message: string | null) {
+    const updated = { ...this.accountErrors() };
+    if (message) {
+      updated[enrollmentId] = message;
+    } else {
+      delete updated[enrollmentId];
+    }
+    this.accountErrors.set(updated);
+  }
+
   // Load individual accounts for a connected bank
   loadAccounts(enrollmentId: string) {
+    this.setAccountError(enrollmentId, null);
     this.setEnrollmentLoading(enrollmentId, true);
 
     this.bank.getAccounts(enrollmentId).subscribe({
@@ -583,7 +732,9 @@ export class BankAccountsComponent implements OnInit {
         this.accountsByEnrollment.set(updatedMap);
         this.setEnrollmentLoading(enrollmentId, false);
       },
-      error: () => {
+      error: (err) => {
+        const message = extractApiErrorMessage(err, 'Could not load accounts. Please try again.');
+        this.setAccountError(enrollmentId, message);
         this.setEnrollmentLoading(enrollmentId, false);
       },
     });

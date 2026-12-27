@@ -355,6 +355,9 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     passkeyCreatedAt = hasPasskey ? '2026-11-15T12:00:00.000Z' : null,
     signupPasskeyOptionsStatus = 200,
     pushSubscriptionCount = 0,
+    holdEnrollments = false,
+    enrollmentsStatus = 200,
+    enrollmentsErrorMessage = 'We could not load your connected institutions. Please try again.',
   } = options;
 
   await page.addInitScript(() => {
@@ -605,6 +608,16 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     }
 
     if (pathname.endsWith('/api/bank/enrollments')) {
+      if (holdEnrollments) {
+        return new Promise(() => {});
+      }
+      if (enrollmentsStatus >= 400) {
+        return route.fulfill({
+          status: enrollmentsStatus,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: enrollmentsErrorMessage }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1031,6 +1044,38 @@ async function generateScreenshots() {
       await emptyAccountsPage.waitForSelector('.bank-accounts');
       await capturePage(emptyAccountsPage, 'desktop', 'bank-accounts-page-empty.png');
       await emptyAccountsPage.close();
+
+      // Page: Bank Accounts Page (Loading state)
+      const loadingAccountsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(loadingAccountsPage, { authenticated: true, holdEnrollments: true });
+      await loadingAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'domcontentloaded' });
+      await applyDeterministicStyles(loadingAccountsPage);
+      await loadingAccountsPage.waitForSelector('.loading-state-card');
+      await capturePage(loadingAccountsPage, 'desktop', 'bank-accounts-page-loading.png');
+      await loadingAccountsPage.close();
+
+      // Page: Bank Accounts Page (Institution load error state)
+      const errorAccountsPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(errorAccountsPage, {
+        authenticated: true,
+        enrollmentsStatus: 503,
+        enrollmentsErrorMessage: 'We could not load your connected institutions. Please try again.',
+      });
+      await errorAccountsPage.goto(`${baseUrl}/accounts`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(errorAccountsPage);
+      await errorAccountsPage.waitForSelector('.load-error-card');
+      await capturePage(errorAccountsPage, 'desktop', 'bank-accounts-page-load-error.png');
+      await errorAccountsPage.close();
 
       // 4. Profile Page & Email Linking Components
       const profilePage = await browser.newPage({
