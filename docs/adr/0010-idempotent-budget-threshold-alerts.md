@@ -17,77 +17,83 @@ Part 3 of the **Budgets and Rules Engine** specification shipped monthly categor
 
 > Done when: crossing 80% of a budget sends one alert, even if sync runs twice.
 
-Three problems had to be solved together:
+Five problems had to be solved together:
 
-1. **Where to evaluate.** Spend changes on Plaid syncs, but also when a user re-categorizes a transaction and when a rules backfill bulk-updates categories. Hooking only `sync.worker.ts` silently misses two of the three paths.
+1. **Where to evaluate.** Spend changes on background RabbitMQ syncs, direct manual HTTP syncs (`POST /api/bank/transactions/sync` and `GET /api/bank/enrollments/:enrollmentId/accounts`), manual transaction category edits, and retroactive rule backfills. Hooking only the background queue worker silently misses manual UI syncs, edits, and backfills.
 2. **Exactly-once semantics.** Budget syncs are frequent and retried; Plaid webhooks can arrive twice; the outbox relay re-publishes after broker blips. "One alert" must be a durable invariant, not a timing accident.
-3. **What 80% means with rollover.** A category with a `$100` target and `$100` rolled over has `$200` to spend. Alerting on the `$100` target alone would fire a spurious 100% alert at `$100`.
+3. **What 80% means with rollover and pending holds.** A category with a `$100` target and `$100` rolled over has `$200` to spend. Alerting on the `$100` target alone would fire a spurious 100% alert at `$100`. Likewise, temporary `pending = true` pre-authorization holds (hotels, gas pumps) should not fire premature alerts and permanently consume the month's alert slot before settling.
+4. **Single-jump crossings (e.g., 60% → 120%).** A single large purchase that jumps past both 80% and 100% must record both crossings in the ledger (so a later partial refund to 85% does not trigger a stale 80% alert) without spamming two simultaneous, contradictory push banners.
+5. **Local month boundaries.** Evaluating month keys purely in UTC causes spend on the final evening of the month in US timezones (e.g., Dec 31 7:00 PM CST = Jan 1 01:00 UTC) to evaluate January instead of December.
 
 ## Decision Drivers
 
 - Keep the alert invariant enforced by PostgreSQL, not by application-level checks that race.
 - Reuse the existing transactional outbox and push queue rather than adding a new delivery path.
 - Never let alert evaluation break the primary write (sync, edit, backfill).
-- Avoid false positives from rollover and from zero-budget categories.
+- Avoid false positives from rollover, zero-budget categories, unposted pre-authorization holds, and single-jump multi-threshold crossings.
 
 ## Considered Options
 
 - **Option 1: Redis `SET NX` dedupe only.**
   - _Pros:_ No new table; reuses `claimDedupeKey()` as-is.
   - _Cons:_ Not durable. A Redis flush, eviction, or fail-open path (which returns `true` by design) re-sends an alert for a threshold already alerted this month.
-- **Option 2: Durable `budget_alert_events` ledger with a unique constraint, plus Redis dedupe as a delivery-layer guard.**
-  - _Pros:_ Exactly-once is a database invariant; survives Redis loss; gives an auditable record of what was alerted and when; naturally scopes to the month via the `month` column.
-  - _Cons:_ One extra table and migration.
+- **Option 2: Durable `budget_alert_events` ledger with a unique constraint, single-jump outbox coalescing, posted-only spend evaluation, user timezone persistence, and Redis dedupe as a delivery-layer guard.**
+  - _Pros:_ Exactly-once is a database invariant; survives Redis loss; auditable record of what was alerted and when; naturally scopes to the user's local calendar month.
+  - _Cons:_ Extra ledger table and nullable `users.time_zone` column.
 
 ## Decision Outcome
 
 Chosen Option: **Option 2**, implemented as follows:
 
-1. **Durable alert ledger (`migrations/00000000000004-create-budget-alert-events.ts`, `BudgetAlertEvent.ts`):**
+1. **Durable alert ledger & user timezone column (`00000000000004-create-budget-alert-events.ts`, `00000000000005-add-user-time-zone.ts`, `BudgetAlertEvent.ts`, `User.ts`):**
    - `budget_alert_events` (`id`, `user_id`, `category`, `month`, `threshold`, `net_spent`, `total_available`) with a unique index on `(user_id, category, month, threshold)`.
    - `CHECK` constraints: `threshold IN (80, 100)`, non-`Income`/`Transfer` category, first-of-month `month`.
-2. **Pure threshold math (`server/services/budgets/budget-alerts.ts`):**
-   - `computeCrossedThresholds(netSpent, totalAvailable)` returns every threshold reached, where `totalAvailable = target + carryOver`.
-   - Alerting requires a positive available amount, so zero-budget categories and net-refund months never alert.
-3. **Transactional claim + outbox emission (`evaluateBudgetThresholds`):**
-   - Computes the current month's snapshot with the existing `getMonthlyBudget()`, then inside a single Postgres transaction inserts each crossing with `ON CONFLICT (user_id, category, month, threshold) DO NOTHING RETURNING id`.
-   - Only inserters that receive a row back write a `budget.threshold_crossed` `outbox_events` row, so the ledger and the event are atomic. `nudgeOutboxRelay()` is called after commit.
-4. **Consuming, delivery, and second-layer dedupe (`push.queue.ts`):**
-   - Added `DomainEvents.BUDGET_THRESHOLD_CROSSED` (`budget.threshold_crossed`) to `SUBSCRIBED_ROUTING_KEYS`.
-   - Maps to a push job targeting `/budgets` with `dedupeKey = budget:${category}:${month}:${threshold}` and `dedupeTtlSeconds` = seconds remaining in the month, so the Redis key expires exactly when the ledger period rolls over.
+   - `users.time_zone` (`VARCHAR(64)`, nullable) opportunistically remembers valid IANA `?tz=` parameters sent by the client so background workers evaluate month boundaries in the user's local timezone.
+2. **Exact integer-cents threshold math (`server/services/budgets/budget-alerts.ts`):**
+   - `computeCrossedThresholds(netSpent, totalAvailable)` compares `spentCents * 100 >= availableCents * threshold` and computes `totalAvailable = fromCents(toCents(target) + toCents(carryOver))` so IEEE-754 float drift never affects boundaries or JSONB payloads.
+   - Alerting requires a positive available amount and posted (`pending = false`) net spend (`excludePending: true` on `getMonthlyBudget`, while `/budgets` UI and Dashboard still display live pending spend).
+3. **Batched transactional claim + coalesced outbox emission (`evaluateBudgetThresholds`):**
+   - Inside a single Postgres transaction, claims all reached `(category, threshold)` pairs in one multi-row `INSERT ... ON CONFLICT (user_id, category, month, threshold) DO NOTHING RETURNING category, threshold`.
+   - Coalesces newly claimed rows per category to the **highest** threshold (`Math.max`) before writing `budget.threshold_crossed` rows to `outbox_events`. On a single jump from 60% → 120%, both `80` and `100` are claimed in the ledger, while only `100` is emitted as a push notification. `nudgeOutboxRelay()` is called after commit.
+4. **Consuming, banner coalescing, and second-layer dedupe (`push.queue.ts`):**
+   - Subscribes to `DomainEvents.BUDGET_THRESHOLD_CROSSED` (`budget.threshold_crossed`).
+   - Maps to a push job targeting `/budgets` with accurate percentage titles (`<Category> budget at <floor(percentUsed)>%` or `You've used your <Category> budget`), a threshold-less `notification.tag` (`budget-alert-<slug>-<month>`) so a 100% alert upgrades an unread 80% device banner, and a threshold-scoped Redis `dedupeKey` (`budget:${category}:${month}:${threshold}`) with TTL covering month-end across all west-of-UTC timezones (`+12h`).
 5. **Re-evaluation on every spend-mutating path:**
-   - `queue.service.ts` (after a sync completes), `bank.service.ts` (`updateTransaction` when the category actually changes), and `rule-backfill.worker.ts` (after a backfill updates rows).
-   - All three use `evaluateBudgetThresholdsSafely()`, which captures errors to PostHog and returns `null` so alerts can never fail a sync, an edit, or a backfill.
+   - `bank.service.ts` (`syncUserTransactions` for `POST /api/bank/transactions/sync`, `getAccountsForEnrollment` for `GET /api/bank/enrollments/:enrollmentId/accounts`, and `updateTransaction` when a posted transaction's category changes), `queue.service.ts` (background RabbitMQ syncs), and `rule-backfill.worker.ts` (after a rule backfill updates rows).
+   - All call sites invoke `evaluateBudgetThresholdsSafely()`, capturing exceptions to PostHog and returning `null` so alerts can never fail a sync, an edit, or a backfill.
 
 ## Consequences
 
 ### Positive Impacts
 
-- The acceptance criterion holds by construction: repeated or concurrent syncs cannot produce a second alert for the same `(category, month, threshold)`, because the second insert conflicts and returns no row.
+- The acceptance criterion holds by construction across concurrent and repeated syncs (both manual UI syncs and background queue syncs).
 - Alert state is durable and auditable; a Redis flush cannot re-send a month's alerts.
-- Category re-edits and rule backfills alert correctly, not just syncs.
-- Rollover-aware percentages prevent spurious 100% alerts when carry-over exists.
+- Single jumps past 100% send a single coherent `"You've used your <Category> budget"` notification instead of stacking contradictory 80% and 100% banners.
+- Temporary `pending = true` pre-authorization holds cannot trigger false-positive push alerts or burn the month's ledger row before posting.
+- Month-end evening spend in US timezones evaluates against the user's local month rather than prematurely rolling into UTC's next month.
 
 ### Negative Impacts / Trade-offs
 
 - Alerts are evaluated on spend _crossings_, not continuously: if a user refunds past a threshold and re-crosses it within the same month, no second alert is sent. This is intentional ("one alert per threshold per month").
-- A category budget lowered mid-month can be immediately past 100% without having "crossed" it via spend; the next evaluation alerts once, which is desirable but worth noting.
+- Lowering a category budget mid-month alerts once on the next sync/spend evaluation rather than buzzing the user's phone while they are actively editing `/budgets`.
 - Alert thresholds (`80`, `100`) are a fixed constant; user-configurable thresholds are not supported.
 
 ## Validation & Benchmarks
 
 - [`server/test/budget-alerts.test.ts`](../../server/test/budget-alerts.test.ts):
-  - Threshold math at 79.99% / 80% / 100% / 120%, zero-available and negative-net-spend cases, and rollover-aware denominators.
-  - **Acceptance test:** evaluating twice yields one outbox event and one ledger row.
-  - 80% and 100% emitted together on a single jump past budget.
-  - Ledger rolls over into a new month.
-  - Push mapping (`/budgets`, month-scoped `dedupeKey`, urgency) and duplicate-event delivery collapsing to one send over the mock AMQP broker.
-- Full server suite: 142 tests passing, including existing budget, sync, push, and rules suites (no regressions).
+  - Threshold math at 79.99% / 80% / 100% / 120%, zero-available, negative net spend, rollover denominators, and IEEE-754 float-drift edge cases (`100.10 + 200.20`).
+  - **Acceptance & concurrency test:** concurrent `Promise.all` evaluations + repeated evaluation yield one outbox event and one ledger row.
+  - Single-jump 0% → 120% coalescing (claims both 80 and 100 in ledger, emits one 100% outbox event, and blocks late 80% alert after partial refund) as well as sequential 80% → 100% progression.
+  - Pending pre-authorization hold (`pending = true`) ignored until posted (`pending = false`).
+  - Ledger month rollover re-alerting in month `N+1` and `America/Chicago` Dec 31 evening timezone boundary handling.
+  - Integration tests across `bankService.syncUserTransactions`, `queueService.handleSyncEvent`, `bankService.updateTransaction`, `ruleBackfillWorker.applyRuleToPastTransactions`, and `evaluateBudgetThresholdsSafely`.
+  - Push mapping (accurate `%` title, banner-upgrading `tag`, threshold-scoped `dedupeKey`, urgency) and duplicate-event delivery collapsing to one send while allowing 100% upgrades.
 
 ## References & Related Artifacts
 
 - [`server/services/budgets/budget-alerts.ts`](../../server/services/budgets/budget-alerts.ts)
 - [`server/migrations/00000000000004-create-budget-alert-events.ts`](../../server/migrations/00000000000004-create-budget-alert-events.ts)
+- [`server/migrations/00000000000005-add-user-time-zone.ts`](../../server/migrations/00000000000005-add-user-time-zone.ts)
 - [`server/models/BudgetAlertEvent.ts`](../../server/models/BudgetAlertEvent.ts)
 - [`server/push_service/push.queue.ts`](../../server/push_service/push.queue.ts)
 - [`server/services/events/outbox.relay.ts`](../../server/services/events/outbox.relay.ts)

@@ -4,15 +4,16 @@ import db = require('../../models');
 import eventBus = require('../events/eventBus.service');
 import outboxRelay = require('../events/outbox.relay');
 import posthogErrors = require('../infrastructure/posthog-errors.service');
-import { getMonthlyBudget } from './budget.service';
-import { getCurrentDateInTimeZone, toCents, toYearMonth } from './budget.calculator';
+import { getMonthlyBudget, resolveUserTimeZone } from './budget.service';
+import { fromCents, getCurrentDateInTimeZone, toCents, toYearMonth } from './budget.calculator';
 
 // ============================================================================
 // BUDGET THRESHOLD ALERTS
-// Evaluates the current calendar month's per-category budget consumption and,
-// for each (category, threshold) newly reached, claims a row in the durable
-// `budget_alert_events` ledger and writes a `budget.threshold_crossed` row to
-// the transactional outbox in the SAME Postgres transaction.
+// Evaluates the current calendar month's per-category posted budget consumption
+// (in the user's local timezone when known) and, for each (category, threshold)
+// newly reached, claims a row in the durable `budget_alert_events` ledger and
+// writes at most one `budget.threshold_crossed` row per category (the highest
+// newly crossed threshold) to the transactional outbox in the SAME transaction.
 //
 // Idempotency contract: the unique index on
 // (user_id, category, month, threshold) plus `ON CONFLICT DO NOTHING RETURNING`
@@ -44,8 +45,10 @@ export interface BudgetAlertEvaluationResult {
   month: string;
   /** Budgeted categories considered in the target month */
   evaluatedCategories: number;
-  /** Alerts newly claimed (and therefore emitted) by this evaluation */
+  /** Coalesced alerts emitted to the outbox (highest newly claimed threshold per category) */
   alerts: BudgetAlertRecord[];
+  /** Every (category, threshold) newly claimed in the durable ledger during this evaluation */
+  claimedThresholds: BudgetAlertRecord[];
 }
 
 /**
@@ -54,6 +57,9 @@ export interface BudgetAlertEvaluationResult {
  * A category alerts only when it has a positive amount available for the month
  * (`target + carryOver`). Consuming a $0 budget is not a meaningful "80%", and
  * dividing by zero would be nonsense. Negative or zero net spend never alerts.
+ *
+ * Uses exact integer-cents cross-multiplication (`spentCents * 100 >= availableCents * threshold`)
+ * so IEEE-754 floating-point division drift never causes an off-by-ulp miss or false positive.
  */
 export function computeCrossedThresholds(
   netSpent: number,
@@ -69,69 +75,87 @@ export function computeCrossedThresholds(
     return [];
   }
 
-  const percentUsedRaw = (spentCents / availableCents) * 100;
-  const percentUsed = Math.round(percentUsedRaw * PERCENT_PRECISION) / PERCENT_PRECISION;
+  const percentUsed =
+    Math.round(((spentCents * 100) / availableCents) * PERCENT_PRECISION) / PERCENT_PRECISION;
 
-  return ALERTABLE_THRESHOLDS.filter((threshold) => percentUsedRaw >= threshold).map(
-    (threshold) => ({ threshold, percentUsed })
-  );
+  return ALERTABLE_THRESHOLDS.filter(
+    (threshold) => spentCents * 100 >= availableCents * threshold
+  ).map((threshold) => ({ threshold, percentUsed }));
 }
 
 /**
- * Claims a threshold in the durable ledger. Returns `true` only for the caller that
- * actually inserted the row, so duplicate evaluations cannot double-alert.
+ * Claims all candidate thresholds in the durable ledger in a single multi-row
+ * `INSERT ... ON CONFLICT DO NOTHING RETURNING` statement. Returns the set of
+ * `${category}:${threshold}` keys actually inserted by this caller.
  */
-async function claimThreshold(
-  transaction: any,
-  input: {
-    userId: string;
-    category: string;
-    month: string;
-    threshold: number;
-    netSpent: number;
-    totalAvailable: number;
+async function claimThresholds(
+  transaction: unknown,
+  userId: string,
+  candidates: Array<BudgetAlertRecord & { month: string }>
+): Promise<Set<string>> {
+  if (candidates.length === 0) {
+    return new Set();
   }
-): Promise<boolean> {
-  const id = crypto.randomUUID();
+
+  const replacements: Record<string, unknown> = { userId };
+  const valueTuples = candidates.map((item, idx) => {
+    replacements[`id_${idx}`] = crypto.randomUUID();
+    replacements[`category_${idx}`] = item.category;
+    replacements[`month_${idx}`] = item.month;
+    replacements[`threshold_${idx}`] = item.threshold;
+    replacements[`netSpent_${idx}`] = item.netSpent;
+    replacements[`totalAvailable_${idx}`] = item.totalAvailable;
+    return `(:id_${idx}, :userId, :category_${idx}, :month_${idx}, :threshold_${idx}, :netSpent_${idx}, :totalAvailable_${idx}, NOW(), NOW())`;
+  });
 
   const inserted = (await db.sequelize.query(
     `
     INSERT INTO "budget_alert_events"
       ("id", "user_id", "category", "month", "threshold", "net_spent", "total_available", "created_at", "updated_at")
     VALUES
-      (:id, :userId, :category, :month, :threshold, :netSpent, :totalAvailable, NOW(), NOW())
+      ${valueTuples.join(',\n      ')}
     ON CONFLICT ("user_id", "category", "month", "threshold") DO NOTHING
-    RETURNING "id"
+    RETURNING "category", "threshold"
     `,
     {
-      replacements: {
-        id,
-        userId: input.userId,
-        category: input.category,
-        month: input.month,
-        threshold: input.threshold,
-        netSpent: input.netSpent,
-        totalAvailable: input.totalAvailable,
-      },
+      replacements,
       type: QueryTypes.SELECT,
-      transaction,
+      transaction: transaction as any,
     }
-  )) as unknown as Array<{ id: string }>;
+  )) as unknown as Array<{ category: string; threshold: number | string }>;
 
-  return inserted.length > 0;
+  return new Set(inserted.map((row) => `${row.category}:${Number(row.threshold)}`));
 }
 
 /**
- * Evaluates the current month's budgets for a user and emits at most one alert per
- * (category, threshold) per month. Safe to call on every sync, transaction edit, or
- * rule backfill — never throws, and never double-alerts.
+ * Evaluates the current month's posted budgets for a user and emits at most one alert
+ * per (category, threshold) per month. When a single spend jump crosses both 80% and
+ * 100% simultaneously, both thresholds are claimed in `budget_alert_events` (so a later
+ * refund to 85% cannot trigger a stale 80% alert) while only the highest threshold
+ * (100%) is emitted to the outbox.
+ *
+ * Throws on unexpected database failures; call `evaluateBudgetThresholdsSafely` from
+ * user-facing or background write paths where alert failures must never abort the write.
  */
 export async function evaluateBudgetThresholds(
   userId: string,
   options: { now?: Date; timeZone?: string } = {}
 ): Promise<BudgetAlertEvaluationResult> {
   const now = options.now ?? new Date();
-  const today = getCurrentDateInTimeZone(options.timeZone, now);
+
+  if (!userId) {
+    const fallbackToday = getCurrentDateInTimeZone(options.timeZone, now);
+    return {
+      userId,
+      month: fallbackToday.monthKey,
+      evaluatedCategories: 0,
+      alerts: [],
+      claimedThresholds: [],
+    };
+  }
+
+  const effectiveTimeZone = await resolveUserTimeZone(userId, options.timeZone);
+  const today = getCurrentDateInTimeZone(effectiveTimeZone, now);
   const monthKey = today.monthKey;
 
   const empty: BudgetAlertEvaluationResult = {
@@ -139,27 +163,29 @@ export async function evaluateBudgetThresholds(
     month: monthKey,
     evaluatedCategories: 0,
     alerts: [],
+    claimedThresholds: [],
   };
 
-  if (!userId) {
-    return empty;
-  }
-
+  // Exclude pending pre-authorization holds (e.g. hotel/gas holds) so temporary holds
+  // do not send false-positive push alerts and permanently consume the month's ledger row.
   const snapshot = await getMonthlyBudget(userId, monthKey, {
     now,
-    timeZone: options.timeZone,
+    timeZone: effectiveTimeZone,
+    excludePending: true,
+    persistTimeZone: false,
   });
 
   // Candidate alerts: thresholds reached by each budgeted category this month
   const candidates: Array<BudgetAlertRecord & { month: string }> = [];
   for (const category of snapshot.categories) {
-    const totalAvailable = category.target + category.carryOver;
-    for (const crossed of computeCrossedThresholds(category.netSpent, totalAvailable)) {
+    const totalAvailable = fromCents(toCents(category.target) + toCents(category.carryOver));
+    const netSpent = fromCents(toCents(category.netSpent));
+    for (const crossed of computeCrossedThresholds(netSpent, totalAvailable)) {
       candidates.push({
         category: category.category,
         threshold: crossed.threshold,
         percentUsed: crossed.percentUsed,
-        netSpent: category.netSpent,
+        netSpent,
         totalAvailable,
         month: monthKey,
       });
@@ -170,36 +196,27 @@ export async function evaluateBudgetThresholds(
     return { ...empty, evaluatedCategories: snapshot.categories.length };
   }
 
-  const claimed = await db.sequelize.transaction(async (transaction) => {
-    const newlyClaimed: BudgetAlertRecord[] = [];
+  const { emittedAlerts, newlyClaimed } = await db.sequelize.transaction(async (transaction) => {
+    const claimedKeys = await claimThresholds(transaction, userId, candidates);
 
-    for (const candidate of candidates) {
-      const isFirstCrossing = await claimThreshold(transaction, {
-        userId,
-        category: candidate.category,
-        month: candidate.month,
-        threshold: candidate.threshold,
-        netSpent: candidate.netSpent,
-        totalAvailable: candidate.totalAvailable,
-      });
+    const claimedRecords: BudgetAlertRecord[] = candidates
+      .filter((candidate) => claimedKeys.has(`${candidate.category}:${candidate.threshold}`))
+      .map(({ month: _month, ...record }) => record);
 
-      if (!isFirstCrossing) {
-        continue;
+    const highestByCategory = new Map<string, BudgetAlertRecord>();
+    for (const record of claimedRecords) {
+      const existing = highestByCategory.get(record.category);
+      if (!existing || record.threshold > existing.threshold) {
+        highestByCategory.set(record.category, record);
       }
-
-      newlyClaimed.push({
-        category: candidate.category,
-        threshold: candidate.threshold,
-        percentUsed: candidate.percentUsed,
-        netSpent: candidate.netSpent,
-        totalAvailable: candidate.totalAvailable,
-      });
     }
 
-    if (newlyClaimed.length > 0) {
+    const coalesced = Array.from(highestByCategory.values());
+
+    if (coalesced.length > 0) {
       const alertedAt = new Date().toISOString();
       await db.OutboxEvent.bulkCreate(
-        newlyClaimed.map((alert) => ({
+        coalesced.map((alert) => ({
           eventType: eventBus.DomainEvents.BUDGET_THRESHOLD_CROSSED,
           payload: {
             userId,
@@ -216,11 +233,11 @@ export async function evaluateBudgetThresholds(
       );
     }
 
-    return newlyClaimed;
+    return { emittedAlerts: coalesced, newlyClaimed: claimedRecords };
   });
 
   // Nudge the outbox relay so delivery does not wait for the next poll interval
-  if (claimed.length > 0) {
+  if (emittedAlerts.length > 0) {
     outboxRelay.nudgeOutboxRelay();
   }
 
@@ -228,7 +245,8 @@ export async function evaluateBudgetThresholds(
     userId,
     month: monthKey,
     evaluatedCategories: snapshot.categories.length,
-    alerts: claimed,
+    alerts: emittedAlerts,
+    claimedThresholds: newlyClaimed,
   };
 }
 

@@ -173,6 +173,11 @@ export = (sequelize) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      timeZone: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+        field: 'time_zone',
+      },
     },
     {
       tableName: 'users',

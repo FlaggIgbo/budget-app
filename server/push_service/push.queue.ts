@@ -42,8 +42,11 @@ function formatAlertMoney(amount) {
   })}`;
 }
 
-// Seconds remaining until the alert's month ends, so the Redis delivery-dedupe key
-// naturally expires when the monthly ledger starts a new period.
+// Seconds remaining until the alert's month ends across all west-of-UTC timezones (+12h past
+// UTC month-end), so the month-scoped Redis delivery-dedupe key (`budget:<cat>:<YYYY-MM>:<thr>`)
+// covers the full local month even in US/Pacific or Hawaii without colliding with next month's key.
+const WEST_OF_UTC_MAX_OFFSET_HOURS = 12;
+
 function secondsUntilMonthEnd(month) {
   const match = /^(\d{4})-(\d{2})$/.exec(String(month || '').trim());
   if (!match) {
@@ -52,7 +55,7 @@ function secondsUntilMonthEnd(month) {
 
   const year = Number(match[1]);
   const monthIndex = Number(match[2]) - 1;
-  const monthEnd = Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0);
+  const monthEnd = Date.UTC(year, monthIndex + 1, 1, WEST_OF_UTC_MAX_OFFSET_HOURS, 0, 0, 0);
   const ttl = Math.floor((monthEnd - Date.now()) / 1000);
   return ttl > 0 ? ttl : BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS;
 }
@@ -199,6 +202,16 @@ function mapEventToPushJob(envelope) {
     const spent = formatAlertMoney(payload.netSpent);
     const available = formatAlertMoney(payload.totalAvailable);
     const isFullyUsed = threshold >= 100;
+    const rawPercentUsed = Number(payload.percentUsed);
+    const displayPercent =
+      Number.isFinite(rawPercentUsed) && rawPercentUsed >= threshold
+        ? Math.floor(rawPercentUsed)
+        : threshold;
+    const categorySlug =
+      String(category)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'category';
 
     return {
       id: envelope.id,
@@ -208,18 +221,19 @@ function mapEventToPushJob(envelope) {
       notification: {
         title: isFullyUsed
           ? `You've used your ${category} budget`
-          : `${category} budget at ${threshold}%`,
+          : `${category} budget at ${displayPercent}%`,
         body: isFullyUsed
           ? `Spent ${spent} of ${available} for ${category} this month.`
           : `Spent ${spent} of your ${available} ${category} budget this month.`,
         url: '/budgets',
-        tag: `budget-alert-${category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${month || 'current'}-${threshold}`,
+        // Scoped to (category, month) without threshold so a 100% alert replaces an unread 80% banner
+        tag: `budget-alert-${categorySlug}-${month || 'current'}`,
         icon: '/icons/icon-192x192.png',
         data: {
           category,
           month,
           threshold,
-          percentUsed: Number(payload.percentUsed) || null,
+          percentUsed: Number.isFinite(rawPercentUsed) ? rawPercentUsed : null,
           netSpent: Number(payload.netSpent) || 0,
           totalAvailable: Number(payload.totalAvailable) || 0,
         },

@@ -144,19 +144,27 @@ export function listMonthsBetween(startMonthKey: string, endMonthKey: string): s
   return result;
 }
 
+export function normalizeIanaTimeZone(timeZone?: unknown): string | null {
+  if (!timeZone || typeof timeZone !== 'string') {
+    return null;
+  }
+  const trimmed = timeZone.trim();
+  if (!trimmed || trimmed.length > 64) {
+    return null;
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed }).format(new Date(0));
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
 export function getCurrentDateInTimeZone(
   timeZone?: string,
   now: Date = new Date()
 ): { year: number; month: number; day: number; monthKey: string } {
-  let effectiveTz = 'UTC';
-  if (timeZone && typeof timeZone === 'string') {
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone }).format(now);
-      effectiveTz = timeZone;
-    } catch {
-      effectiveTz = 'UTC';
-    }
-  }
+  const effectiveTz = normalizeIanaTimeZone(timeZone) ?? 'UTC';
 
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: effectiveTz,
