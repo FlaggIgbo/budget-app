@@ -14,7 +14,10 @@ import posthogErrors = require('../services/infrastructure/posthog-errors.servic
 // Web Push messages with automatic 404/410 self-healing cleanup.
 // ============================================================================
 
+import devVapidKeys = require('./dev-vapid-keys');
+
 const DEFAULT_VAPID_SUBJECT = 'mailto:support@budgetapp.local';
+
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 const RECORD_SIZE = 4096;
 const PUSH_REQUEST_TIMEOUT_MS = 10_000;
@@ -31,6 +34,8 @@ const DEFAULT_ALLOWED_PUSH_HOSTS = [
 ];
 
 let ephemeralVapidKeys = null;
+// True when the dev keypair came from (or was written to) an env file, i.e. survives restarts
+let ephemeralVapidKeysPersisted = false;
 let customFetchImpl = null;
 let customDnsLookupImpl = null;
 
@@ -95,12 +100,16 @@ function getVapidConfig() {
   }
 
   if (!ephemeralVapidKeys) {
-    ephemeralVapidKeys = generateVapidKeys();
+    // Reuse the dev keypair across restarts when one is persisted (see dev-vapid-keys.ts):
+    // rotating keys on every restart invalidates every stored browser subscription.
+    const devKeys = devVapidKeys.loadOrCreateDevVapidKeys({ generate: generateVapidKeys });
+    ephemeralVapidKeys = devKeys.keys;
+    ephemeralVapidKeysPersisted = devKeys.persisted;
   }
 
   return {
     configured: true,
-    ephemeral: true,
+    ephemeral: !ephemeralVapidKeysPersisted,
     publicKey: ephemeralVapidKeys.publicKey,
     privateKey: ephemeralVapidKeys.privateKey,
     subject,
@@ -113,6 +122,7 @@ function getVapidPublicKey() {
 
 function resetEphemeralVapidKeys() {
   ephemeralVapidKeys = null;
+  ephemeralVapidKeysPersisted = false;
 }
 
 function setFetchImpl(fn) {
