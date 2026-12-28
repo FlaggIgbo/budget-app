@@ -3,6 +3,7 @@ import envConfigModule = require('../../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import syncWorker = require('../banking/sync.worker');
 import eventBus = require('../events/eventBus.service');
+import budgetAlerts = require('../budgets/budget-alerts');
 import posthogErrors = require('../infrastructure/posthog-errors.service');
 
 // ============================================================================
@@ -83,6 +84,16 @@ async function handleSyncEvent(envelope) {
   } else {
     const synced = await syncWorker.syncAllUserEnrollments(userId);
     syncedCount = Array.isArray(synced) ? synced.length : 0;
+  }
+
+  // Budget threshold alerts are evaluated on every sync. The durable ledger in
+  // `budget_alert_events` makes this idempotent, so a repeated sync cannot
+  // re-send an alert that already fired this month.
+  if (syncedCount > 0) {
+    await budgetAlerts.evaluateBudgetThresholdsSafely(userId, {
+      action: 'sync.completed',
+      source,
+    });
   }
 
   // Emit `bank.sync.completed` domain event so downstream consumers (e.g. Push) react independently

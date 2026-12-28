@@ -6,6 +6,7 @@ import syncWorker = require('./sync.worker');
 import disconnectHandler = require('./disconnect.handler');
 import emailService = require('../communications/email.service');
 import eventBus = require('../events/eventBus.service');
+import budgetAlerts = require('../budgets/budget-alerts');
 import queueService = require('../jobs/queue.service');
 import { CANONICAL_CATEGORIES, isValidCategory } from '../categorization';
 
@@ -111,7 +112,18 @@ async function updateTransaction(
     updates.descriptionSource = 'user';
   }
 
+  const previousCategory = txn.category;
   await txn.update(updates);
+
+  // Changing a transaction's category moves spend between categories, which can
+  // cross a budget threshold without any sync taking place.
+  if (validatedCategory !== undefined && validatedCategory !== previousCategory) {
+    await budgetAlerts.evaluateBudgetThresholdsSafely(userId, {
+      action: 'transaction.update',
+      transactionId,
+    });
+  }
+
   return serializeTransaction(txn);
 }
 

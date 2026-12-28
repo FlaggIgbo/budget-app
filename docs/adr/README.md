@@ -15,6 +15,7 @@ This directory documents key architectural, infrastructural, and data engineerin
 | [0007](./0007-canonical-categorization-and-sync-edit-protection.md) | 2026-12-25 | Canonical Transaction Categorization, Merchant Cleaning, and Sync Edit Protection                                          | Accepted           |
 | [0008](./0008-deterministic-rules-engine-and-async-backfill.md)     | 2026-12-25 | Deterministic User Rules Engine and Asynchronous RabbitMQ Backfill                                                         | Accepted           |
 | [0009](./0009-monthly-category-budgets-and-rollover-engine.md)      | 2026-12-26 | Monthly Category Budgets, Leftovers-Only Rollover, and Net Spend Accounting                                                | Accepted           |
+| [0010](./0010-idempotent-budget-threshold-alerts.md)                | 2026-12-27 | Idempotent Monthly Budget Threshold Push Alerts                                                                            | Accepted           |
 
 ## ADR Lifecycle
 

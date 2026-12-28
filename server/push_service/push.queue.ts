@@ -2,6 +2,7 @@ import envConfigModule = require('../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import pushWorker = require('./push.worker');
 import eventBus = require('../services/events/eventBus.service');
+import { BUDGET_ALERT_THRESHOLDS } from '../services/budgets/budget-alerts';
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
@@ -23,10 +24,38 @@ const SUBSCRIBED_ROUTING_KEYS = [
   eventBus.DomainEvents.BANK_SYNC_COMPLETED,
   eventBus.DomainEvents.BANK_CHECKING_DEPOSIT_DETECTED,
   eventBus.DomainEvents.PLAID_ITEM_ERROR,
+  eventBus.DomainEvents.BUDGET_THRESHOLD_CROSSED,
   eventBus.DomainEvents.PUSH_NOTIFICATION_REQUESTED,
 ];
 
 const CHECKING_DEPOSIT_DEDUPE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+const BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS = 5 * 60; // when an alert arrives after its month ended
+
+function formatAlertMoney(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) {
+    return '$0.00';
+  }
+  return `$${Math.abs(value).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+// Seconds remaining until the alert's month ends, so the Redis delivery-dedupe key
+// naturally expires when the monthly ledger starts a new period.
+function secondsUntilMonthEnd(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month || '').trim());
+  if (!match) {
+    return BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS;
+  }
+
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const monthEnd = Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0);
+  const ttl = Math.floor((monthEnd - Date.now()) / 1000);
+  return ttl > 0 ? ttl : BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS;
+}
 
 // Publish a `push.notification.requested` domain event onto RabbitMQ
 async function enqueuePushNotificationJob(userId, notification, options: Record<string, any> = {}) {
@@ -156,6 +185,52 @@ function mapEventToPushJob(envelope) {
       maxRetries: Number.isInteger(payload.maxRetries) ? payload.maxRetries : PUSH_MAX_RETRIES,
       targetEndpoints: Array.isArray(payload.targetEndpoints) ? payload.targetEndpoints : null,
       urgency: 'high',
+    };
+  }
+
+  if (envelope?.type === eventBus.DomainEvents.BUDGET_THRESHOLD_CROSSED) {
+    const threshold = Number(payload.threshold) || 0;
+    const category = payload.category || 'A category';
+    const month = payload.month || null;
+    if (!payload.userId || !(BUDGET_ALERT_THRESHOLDS as readonly number[]).includes(threshold)) {
+      return null;
+    }
+
+    const spent = formatAlertMoney(payload.netSpent);
+    const available = formatAlertMoney(payload.totalAvailable);
+    const isFullyUsed = threshold >= 100;
+
+    return {
+      id: envelope.id,
+      queue: PUSH_QUEUE_NAME,
+      userId: payload.userId,
+      source: 'budget:threshold',
+      notification: {
+        title: isFullyUsed
+          ? `You've used your ${category} budget`
+          : `${category} budget at ${threshold}%`,
+        body: isFullyUsed
+          ? `Spent ${spent} of ${available} for ${category} this month.`
+          : `Spent ${spent} of your ${available} ${category} budget this month.`,
+        url: '/budgets',
+        tag: `budget-alert-${category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${month || 'current'}-${threshold}`,
+        icon: '/icons/icon-192x192.png',
+        data: {
+          category,
+          month,
+          threshold,
+          percentUsed: Number(payload.percentUsed) || null,
+          netSpent: Number(payload.netSpent) || 0,
+          totalAvailable: Number(payload.totalAvailable) || 0,
+        },
+      },
+      // Mirrors the durable ledger key: at most one alert per (category, month, threshold)
+      dedupeKey: `budget:${category}:${month || 'current'}:${threshold}`,
+      dedupeTtlSeconds: secondsUntilMonthEnd(month),
+      attempt: Number.isInteger(payload.attempt) ? payload.attempt : 0,
+      maxRetries: Number.isInteger(payload.maxRetries) ? payload.maxRetries : PUSH_MAX_RETRIES,
+      targetEndpoints: Array.isArray(payload.targetEndpoints) ? payload.targetEndpoints : null,
+      urgency: isFullyUsed ? 'high' : 'normal',
     };
   }
 
