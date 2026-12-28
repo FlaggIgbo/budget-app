@@ -15,6 +15,11 @@ function toPublicSubscription(sub) {
     userAgent: sub.userAgent || null,
     lastUsedAt: sub.lastUsedAt || null,
     createdAt: sub.createdAt || null,
+    // Delivery health: makes a broken device visible instead of indistinguishable from a
+    // working one. Secrets (p256dh/auth) are still never returned.
+    failureCount: Number(sub.failureCount) || 0,
+    lastError: sub.lastError || null,
+    lastErrorAt: sub.lastErrorAt || null,
   };
 }
 
@@ -57,6 +62,21 @@ export = (sequelize) => {
         allowNull: true,
       },
       lastUsedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
+      // Consecutive permanent delivery failures (403/400/other 4xx) since the last success.
+      // Rows are pruned at PUSH_MAX_PERMANENT_FAILURES in push.service.sendToSubscription().
+      failureCount: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+      },
+      lastError: {
+        type: DataTypes.STRING(512),
+        allowNull: true,
+      },
+      lastErrorAt: {
         type: DataTypes.DATE,
         allowNull: true,
       },
