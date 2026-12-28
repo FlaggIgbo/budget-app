@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import {
+  DROPPED_STORE,
   MUTATION_STORE,
   OFFLINE_DB_NAME,
   OFFLINE_DB_VERSION,
@@ -94,6 +95,13 @@ export class PushNotificationService {
             autoIncrement: true,
           });
           store.createIndex('by_createdAt', 'createdAt', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(DROPPED_STORE)) {
+          const droppedStore = db.createObjectStore(DROPPED_STORE, {
+            keyPath: 'id',
+            autoIncrement: true,
+          });
+          droppedStore.createIndex('by_droppedAt', 'droppedAt', { unique: false });
         }
         if (!db.objectStoreNames.contains(PUSH_STATE_STORE)) {
           db.createObjectStore(PUSH_STATE_STORE, { keyPath: 'key' });

@@ -2,8 +2,9 @@
 // with Background Sync API replay, and native W3C Web Push API notification handling.
 const CACHE_NAME = 'budget-app-shell-v4';
 const OFFLINE_DB_NAME = 'budget-app-offline-db';
-const OFFLINE_DB_VERSION = 2;
+const OFFLINE_DB_VERSION = 3;
 const MUTATION_STORE = 'mutation_queue';
+const DROPPED_STORE = 'dropped_actions';
 const PUSH_STATE_STORE = 'push_state';
 const SYNC_TAG = 'budget-app-offline-queue';
 const MAX_RETRIES = 5;
@@ -55,6 +56,13 @@ function openOfflineDb() {
           autoIncrement: true,
         });
         store.createIndex('by_createdAt', 'createdAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(DROPPED_STORE)) {
+        const droppedStore = db.createObjectStore(DROPPED_STORE, {
+          keyPath: 'id',
+          autoIncrement: true,
+        });
+        droppedStore.createIndex('by_droppedAt', 'droppedAt', { unique: false });
       }
       if (!db.objectStoreNames.contains(PUSH_STATE_STORE)) {
         db.createObjectStore(PUSH_STATE_STORE, { keyPath: 'key' });
@@ -119,6 +127,41 @@ async function deleteMutation(id) {
   await runStoreRequest(MUTATION_STORE, 'readwrite', (store) => store.delete(id));
 }
 
+async function addDroppedAction(record) {
+  return runStoreRequest(DROPPED_STORE, 'readwrite', (store) => store.put(record));
+}
+
+async function getAllDroppedActions() {
+  const result = await runStoreRequest(DROPPED_STORE, 'readonly', (store) => store.getAll());
+  const items = Array.isArray(result) ? result : [];
+  items.sort((a, b) => (b.droppedAt || 0) - (a.droppedAt || 0));
+  return items;
+}
+
+async function deleteDroppedAction(id) {
+  await runStoreRequest(DROPPED_STORE, 'readwrite', (store) => store.delete(id));
+}
+
+async function clearDroppedActions() {
+  await runStoreRequest(DROPPED_STORE, 'readwrite', (store) => store.clear());
+}
+
+async function readResponseBody(res) {
+  try {
+    const text = await res.clone().text();
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  } catch {
+    return null;
+  }
+}
+
 async function notifyClients(message) {
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of clients) {
@@ -172,15 +215,24 @@ async function flushOfflineQueue() {
           continue;
         }
 
+        const responseBody = await readResponseBody(res);
+
         // Permanent 4xx client error (except 408 timeout / 429 rate limit): remove so queue is not blocked
         if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
           await deleteMutation(item.id);
-          dropped.push({
+          const droppedItem = {
             id: item.id,
             url: item.url,
             method: item.method,
             status: res.status,
-          });
+            body: item.body,
+            headers,
+            responseBody,
+            retries: item.retries || 0,
+            droppedAt: Date.now(),
+          };
+          await addDroppedAction(droppedItem);
+          dropped.push(droppedItem);
           continue;
         }
 
@@ -188,7 +240,19 @@ async function flushOfflineQueue() {
         const nextRetries = (item.retries || 0) + 1;
         if (nextRetries >= MAX_RETRIES) {
           await deleteMutation(item.id);
-          dropped.push({ id: item.id, url: item.url, method: item.method, status: res.status });
+          const droppedItem = {
+            id: item.id,
+            url: item.url,
+            method: item.method,
+            status: res.status,
+            body: item.body,
+            headers,
+            responseBody,
+            retries: nextRetries,
+            droppedAt: Date.now(),
+          };
+          await addDroppedAction(droppedItem);
+          dropped.push(droppedItem);
         } else {
           await updateMutation({ ...item, retries: nextRetries });
           break;
@@ -272,6 +336,25 @@ self.addEventListener('message', (event) => {
           }
         })
     );
+    return;
+  }
+
+  if (data.type === 'DISMISS_DROPPED_ACTION' && data.id !== undefined) {
+    event.waitUntil(
+      deleteDroppedAction(data.id).then(() => {
+        return notifyClients({ type: 'DROPPED_ACTION_DISMISSED', id: data.id });
+      })
+    );
+    return;
+  }
+
+  if (data.type === 'CLEAR_DROPPED_ACTIONS') {
+    event.waitUntil(
+      clearDroppedActions().then(() => {
+        return notifyClients({ type: 'DROPPED_ACTIONS_CLEARED' });
+      })
+    );
+    return;
   }
 });
 

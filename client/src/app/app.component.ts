@@ -3,10 +3,11 @@ import { RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { OfflineQueueService } from './services/offline-queue.service';
+import { RejectedActionsBannerComponent } from './components/rejected-actions-banner/rejected-actions-banner.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, MatButtonModule, MatIconModule],
+  imports: [RouterOutlet, MatButtonModule, MatIconModule, RejectedActionsBannerComponent],
   templateUrl: './app.component.html',
   styles: [
     `
