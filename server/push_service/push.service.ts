@@ -18,6 +18,9 @@ const DEFAULT_VAPID_SUBJECT = 'mailto:support@budgetapp.local';
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 const RECORD_SIZE = 4096;
 const PUSH_REQUEST_TIMEOUT_MS = 10_000;
+// A single 403 usually means the server's VAPID keys are wrong for every device, so devices
+// are only pruned after repeated permanent failures rather than on the first one.
+const PUSH_MAX_PERMANENT_FAILURES = 3;
 
 // Allowlist of standard browser Web Push service hosts (SSRF protection)
 const DEFAULT_ALLOWED_PUSH_HOSTS = [
@@ -632,6 +635,48 @@ async function pruneStaleSubscriptionByEndpoint(endpoint) {
   });
 }
 
+// Record a permanent (non-404/410) delivery failure on the subscription row so a broken
+// device is visible via GET /api/push/subscriptions instead of looking healthy forever.
+// Prunes the row once PUSH_MAX_PERMANENT_FAILURES is reached.
+async function recordPermanentFailure(
+  subscription,
+  message,
+  statusCode
+): Promise<{ pruned: boolean; failureCount: number; lastError: string }> {
+  const failureCount = (Number(subscription.failureCount) || 0) + 1;
+  const lastError = `${statusCode ? `HTTP ${statusCode}: ` : ''}${message}`.slice(0, 512);
+
+  if (failureCount >= PUSH_MAX_PERMANENT_FAILURES) {
+    await pruneStaleSubscriptionByEndpoint(subscription.endpoint);
+    posthogErrors.captureMessage(
+      'Push subscription pruned after repeated permanent delivery failures',
+      'warn',
+      {
+        service: 'push.service',
+        action: 'recordPermanentFailure',
+        endpoint: subscription.endpoint,
+        statusCode,
+        failureCount,
+        lastError,
+      }
+    );
+    return { pruned: true, failureCount, lastError };
+  }
+
+  const patch = { failureCount, lastError, lastErrorAt: new Date() };
+  try {
+    if (typeof subscription.update === 'function') {
+      await subscription.update(patch);
+    } else if (subscription.id) {
+      await db.PushSubscription.update(patch, { where: { id: subscription.id } });
+    }
+  } catch {
+    // Non-fatal metadata update failure: delivery outcome is what matters
+  }
+
+  return { pruned: false, failureCount, lastError };
+}
+
 // Deliver a single encrypted Web Push payload to one stored PushSubscription
 async function sendToSubscription(
   subscription,
@@ -745,16 +790,19 @@ async function sendToSubscription(
 
   const statusCode = response.status;
 
-  // 2xx: Delivered successfully
+  // 2xx: Delivered successfully — clears any previous failure history for this device
   if (statusCode >= 200 && statusCode < 300) {
+    const deliveryPatch = {
+      lastUsedAt: new Date(),
+      failureCount: 0,
+      lastError: null,
+      lastErrorAt: null,
+    };
     try {
       if (typeof subscription.update === 'function') {
-        await subscription.update({ lastUsedAt: new Date() });
+        await subscription.update(deliveryPatch);
       } else if (subscription.id) {
-        await db.PushSubscription.update(
-          { lastUsedAt: new Date() },
-          { where: { id: subscription.id } }
-        );
+        await db.PushSubscription.update(deliveryPatch, { where: { id: subscription.id } });
       }
     } catch {
       // Non-fatal metadata update failure
@@ -786,12 +834,28 @@ async function sendToSubscription(
     };
   }
 
-  // Other 4xx: Permanent failure (e.g., invalid VAPID or payload too large)
+  // Other 4xx: Permanent failure for this device (403 VAPID mismatch, 400 malformed payload,
+  // oversized notification, ...). Recorded so the row is visible, pruned only when repeated.
+  const failure = await recordPermanentFailure(
+    subscription,
+    `Push service rejected request (${statusCode})`,
+    statusCode
+  );
+
+  if (failure.pruned) {
+    return {
+      endpoint: subscription.endpoint,
+      status: 'pruned',
+      statusCode,
+      error: failure.lastError,
+    };
+  }
+
   return {
     endpoint: subscription.endpoint,
     status: 'failed',
     statusCode,
-    error: `Push service rejected request (${statusCode})`,
+    error: `${failure.lastError} (permanent failure ${failure.failureCount}/${PUSH_MAX_PERMANENT_FAILURES})`,
   };
 }
 
@@ -800,6 +864,7 @@ export = {
   DEFAULT_TTL_SECONDS,
   DEFAULT_ALLOWED_PUSH_HOSTS,
   PUSH_REQUEST_TIMEOUT_MS,
+  PUSH_MAX_PERMANENT_FAILURES,
   toBase64Url,
   fromBase64Url,
   generateVapidKeys,
