@@ -2,6 +2,12 @@ import envConfigModule = require('../config/env.config');
 const { getEnvConfig } = envConfigModule;
 import pushWorker = require('./push.worker');
 import eventBus = require('../services/events/eventBus.service');
+import {
+  BudgetAlertRule,
+  isNotificationType,
+  NotificationType,
+  resolveBudgetAlertRule,
+} from '../services/notifications/notification.types';
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
@@ -23,10 +29,66 @@ const SUBSCRIBED_ROUTING_KEYS = [
   eventBus.DomainEvents.BANK_SYNC_COMPLETED,
   eventBus.DomainEvents.BANK_CHECKING_DEPOSIT_DETECTED,
   eventBus.DomainEvents.PLAID_ITEM_ERROR,
+  eventBus.DomainEvents.BUDGET_THRESHOLD_CROSSED,
   eventBus.DomainEvents.PUSH_NOTIFICATION_REQUESTED,
 ];
 
 const CHECKING_DEPOSIT_DEDUPE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
+const BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS = 5 * 60; // when an alert arrives after its month ended
+
+function formatAlertMoney(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) {
+    return '$0.00';
+  }
+  return `$${Math.abs(value).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+// Seconds remaining until the alert's month ends across all west-of-UTC timezones (+12h past
+// UTC month-end), so the month-scoped Redis delivery-dedupe key (`budget:<cat>:<YYYY-MM>:<thr>`)
+// covers the full local month even in US/Pacific or Hawaii without colliding with next month's key.
+const WEST_OF_UTC_MAX_OFFSET_HOURS = 12;
+
+function secondsUntilMonthEnd(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month || '').trim());
+  if (!match) {
+    return BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS;
+  }
+
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const monthEnd = Date.UTC(year, monthIndex + 1, 1, WEST_OF_UTC_MAX_OFFSET_HOURS, 0, 0, 0);
+  const ttl = Math.floor((monthEnd - Date.now()) / 1000);
+  return ttl > 0 ? ttl : BUDGET_ALERT_FALLBACK_DEDUPE_SECONDS;
+}
+
+/**
+ * Copy for a budget threshold push, selected by notification type instead of
+ * comparing the threshold number to magic values. Returns null for a type that
+ * has no budget copy (e.g. a future non-percentage alert added to the enum).
+ */
+function budgetAlertCopy(
+  rule: BudgetAlertRule,
+  copy: { category: string; displayPercent: number; spent: string; available: string }
+): { title: string; body: string } | null {
+  switch (rule.notificationType) {
+    case NotificationType.Budget80PercentHit:
+      return {
+        title: `${copy.category} budget at ${copy.displayPercent}%`,
+        body: `Spent ${copy.spent} of your ${copy.available} ${copy.category} budget this month.`,
+      };
+    case NotificationType.Budget100PercentHit:
+      return {
+        title: `You've used your ${copy.category} budget`,
+        body: `Spent ${copy.spent} of ${copy.available} for ${copy.category} this month.`,
+      };
+    default:
+      return null;
+  }
+}
 
 // Publish a `push.notification.requested` domain event onto RabbitMQ
 async function enqueuePushNotificationJob(userId, notification, options: Record<string, any> = {}) {
@@ -36,6 +98,9 @@ async function enqueuePushNotificationJob(userId, notification, options: Record<
   const payload = {
     userId,
     source: options.source || 'system',
+    notificationType: isNotificationType(options.notificationType)
+      ? options.notificationType
+      : null,
     notification: {
       title: notification?.title || 'Budget App',
       body: notification?.body || '',
@@ -74,6 +139,7 @@ function mapEventToPushJob(envelope) {
       queue: PUSH_QUEUE_NAME,
       userId: payload.userId,
       source: `sync:${source}`,
+      notificationType: NotificationType.BankSyncCompleted,
       notification: {
         title: 'Bank accounts synced',
         body: `Updated balances and transactions across ${syncedCount} connected ${syncedCount === 1 ? 'bank' : 'banks'}.`,
@@ -107,6 +173,7 @@ function mapEventToPushJob(envelope) {
       queue: PUSH_QUEUE_NAME,
       userId: payload.userId,
       source: 'bank:checking_deposit',
+      notificationType: NotificationType.CheckingDepositDetected,
       notification: {
         title: `Money added to ${accountName}`,
         body: `+$${formattedAmount} — ${description}`,
@@ -140,6 +207,7 @@ function mapEventToPushJob(envelope) {
       queue: PUSH_QUEUE_NAME,
       userId: payload.userId,
       source: `plaid:${payload.webhookCode || 'item_error'}`,
+      notificationType: NotificationType.PlaidItemError,
       notification: {
         title: 'Bank connection needs attention',
         body: `Please reconnect ${institutionLabel} to keep your balances and transactions up to date.`,
@@ -159,6 +227,74 @@ function mapEventToPushJob(envelope) {
     };
   }
 
+  if (envelope?.type === eventBus.DomainEvents.BUDGET_THRESHOLD_CROSSED) {
+    if (!payload.userId) {
+      return null;
+    }
+
+    // `notificationType` (e.g. `budget_80_percent_hit`) is the canonical selector;
+    // legacy payloads that only carry `threshold` still resolve to the same rule.
+    const rule = resolveBudgetAlertRule(payload);
+    if (!rule) {
+      return null;
+    }
+
+    const threshold = rule.thresholdPercent;
+    const category = payload.category || 'A category';
+    const month = payload.month || null;
+
+    const spent = formatAlertMoney(payload.netSpent);
+    const available = formatAlertMoney(payload.totalAvailable);
+    const rawPercentUsed = Number(payload.percentUsed);
+    const displayPercent =
+      Number.isFinite(rawPercentUsed) && rawPercentUsed >= threshold
+        ? Math.floor(rawPercentUsed)
+        : threshold;
+    const categorySlug =
+      String(category)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'category';
+
+    const copy = budgetAlertCopy(rule, { category, displayPercent, spent, available });
+    if (!copy) {
+      return null;
+    }
+
+    return {
+      id: envelope.id,
+      queue: PUSH_QUEUE_NAME,
+      userId: payload.userId,
+      source: 'budget:threshold',
+      notificationType: rule.notificationType,
+      notification: {
+        title: copy.title,
+        body: copy.body,
+        url: '/budgets',
+        // Scoped to (category, month) without threshold so a 100% alert replaces an unread 80% banner
+        tag: `budget-alert-${categorySlug}-${month || 'current'}`,
+        icon: '/icons/icon-192x192.png',
+        data: {
+          notificationType: rule.notificationType,
+          scope: rule.scope,
+          category,
+          month,
+          threshold,
+          percentUsed: Number.isFinite(rawPercentUsed) ? rawPercentUsed : null,
+          netSpent: Number(payload.netSpent) || 0,
+          totalAvailable: Number(payload.totalAvailable) || 0,
+        },
+      },
+      // Mirrors the durable ledger key: at most one alert per (category, month, threshold)
+      dedupeKey: `budget:${category}:${month || 'current'}:${threshold}`,
+      dedupeTtlSeconds: secondsUntilMonthEnd(month),
+      attempt: Number.isInteger(payload.attempt) ? payload.attempt : 0,
+      maxRetries: Number.isInteger(payload.maxRetries) ? payload.maxRetries : PUSH_MAX_RETRIES,
+      targetEndpoints: Array.isArray(payload.targetEndpoints) ? payload.targetEndpoints : null,
+      urgency: rule.urgency,
+    };
+  }
+
   // Default: `push.notification.requested` (or retry message)
   if (!payload.userId) {
     return null;
@@ -169,6 +305,10 @@ function mapEventToPushJob(envelope) {
     queue: PUSH_QUEUE_NAME,
     userId: payload.userId,
     source: payload.source || 'system',
+    // Preserved so retries and generic producers keep a typed notification identity
+    notificationType: isNotificationType(payload.notificationType)
+      ? payload.notificationType
+      : null,
     notification: {
       title: payload.notification?.title || 'Budget App',
       body: payload.notification?.body || '',
@@ -306,6 +446,7 @@ export = {
   PUSH_DLQ_NAME,
   PUSH_MAX_RETRIES,
   SUBSCRIBED_ROUTING_KEYS,
+  NotificationType,
   enqueuePushNotificationJob,
   mapEventToPushJob,
   handlePushEvent,

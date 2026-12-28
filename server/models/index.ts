@@ -10,6 +10,7 @@ import defineOutboxEvent = require('./OutboxEvent');
 import defineRule = require('./Rule');
 import defineBudgetDefault = require('./BudgetDefault');
 import defineBudgetMonth = require('./BudgetMonth');
+import defineBudgetAlertEvent = require('./BudgetAlertEvent');
 
 // Connect to database
 const isRemoteUrl =
@@ -51,6 +52,7 @@ interface Db {
   Rule: AnyModel;
   BudgetDefault: AnyModel;
   BudgetMonth: AnyModel;
+  BudgetAlertEvent: AnyModel;
 }
 
 // Load models (auth sessions are stored in Redis with a 1-hour TTL)
@@ -66,6 +68,7 @@ const db: Db = {
   Rule: defineRule(sequelize),
   BudgetDefault: defineBudgetDefault(sequelize),
   BudgetMonth: defineBudgetMonth(sequelize),
+  BudgetAlertEvent: defineBudgetAlertEvent(sequelize),
 };
 
 // Link models together with cascade delete on disconnect
@@ -89,6 +92,9 @@ db.BudgetDefault.belongsTo(db.User, { foreignKey: 'userId' });
 
 db.User.hasMany(db.BudgetMonth, { foreignKey: 'userId', onDelete: 'CASCADE' });
 db.BudgetMonth.belongsTo(db.User, { foreignKey: 'userId' });
+
+db.User.hasMany(db.BudgetAlertEvent, { foreignKey: 'userId', onDelete: 'CASCADE' });
+db.BudgetAlertEvent.belongsTo(db.User, { foreignKey: 'userId' });
 
 db.Rule.hasMany(db.Transaction, { foreignKey: 'matchedRuleId', onDelete: 'SET NULL' });
 db.Transaction.belongsTo(db.Rule, { foreignKey: 'matchedRuleId' });

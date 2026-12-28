@@ -89,10 +89,22 @@ export const updateTransaction = async (req, res, next) => {
       return res.status(400).json({ error: 'transactionId required' });
     }
 
-    const updated = await bankService.updateTransaction(req.user.id, transactionId, {
-      category: req.body?.category,
-      description: req.body?.description,
-    });
+    const timeZone =
+      typeof req.query?.tz === 'string'
+        ? req.query.tz
+        : typeof req.body?.timeZone === 'string'
+          ? req.body.timeZone
+          : undefined;
+
+    const updated = await bankService.updateTransaction(
+      req.user.id,
+      transactionId,
+      {
+        category: req.body?.category,
+        description: req.body?.description,
+      },
+      { timeZone }
+    );
 
     if (!updated) {
       return res.status(404).json({ error: 'Transaction not found' });
@@ -134,7 +146,13 @@ export const listAllTransactions = async (req, res, next) => {
 export const syncTransactions = async (req, res, next) => {
   try {
     const enrollmentId = req.body?.enrollmentId || req.query?.enrollmentId || null;
-    const synced = await bankService.syncUserTransactions(req.user.id, enrollmentId);
+    const timeZone =
+      typeof req.query?.tz === 'string'
+        ? req.query.tz
+        : typeof req.body?.timeZone === 'string'
+          ? req.body.timeZone
+          : undefined;
+    const synced = await bankService.syncUserTransactions(req.user.id, enrollmentId, { timeZone });
     if (synced === null) {
       return res.status(404).json({ error: 'Enrollment not found' });
     }
@@ -147,9 +165,11 @@ export const syncTransactions = async (req, res, next) => {
 // GET /enrollments/:enrollmentId/accounts -> Sync and return accounts for an enrollment
 export const getAccounts = async (req, res, next) => {
   try {
+    const timeZone = typeof req.query?.tz === 'string' ? req.query.tz : undefined;
     const accounts = await bankService.getAccountsForEnrollment(
       req.user.id,
-      req.params.enrollmentId
+      req.params.enrollmentId,
+      { timeZone }
     );
 
     if (!accounts) {

@@ -24,6 +24,7 @@ const DomainEvents = {
   PUSH_NOTIFICATION_REQUESTED: 'push.notification.requested',
   RULE_BACKFILL_REQUESTED: 'rule.backfill.requested',
   RULE_BACKFILL_COMPLETED: 'rule.backfill.completed',
+  BUDGET_THRESHOLD_CROSSED: 'budget.threshold_crossed',
 } as const;
 
 interface DomainEventEnvelope<T = Record<string, any>> {

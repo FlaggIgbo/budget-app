@@ -8,9 +8,69 @@ import {
   getCurrentDateInTimeZone,
   listMonthsBetween,
   MonthlyBudgetSnapshot,
+  normalizeIanaTimeZone,
   normalizeMonthKey,
   toYearMonth,
 } from './budget.calculator';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Best-effort persistence of a user's IANA timezone when observed on API calls
+ * (e.g. `?tz=America/Chicago`), allowing background workers (sync, backfills)
+ * to evaluate current-month budget boundaries in the user's local timezone.
+ */
+export async function rememberUserTimeZone(
+  userId: string,
+  timeZone?: unknown
+): Promise<string | null> {
+  const normalized = normalizeIanaTimeZone(timeZone);
+  if (!normalized || !userId || !UUID_RE.test(userId)) {
+    return normalized;
+  }
+  try {
+    await db.sequelize.query(
+      `
+      UPDATE "users"
+      SET "time_zone" = :timeZone,
+          "updated_at" = NOW()
+      WHERE "id" = :userId
+        AND "time_zone" IS DISTINCT FROM :timeZone
+      `,
+      {
+        replacements: { userId, timeZone: normalized },
+        type: QueryTypes.UPDATE,
+      }
+    );
+  } catch {
+    // Non-fatal: unit tests or read-only contexts still proceed with normalized tz
+  }
+  return normalized;
+}
+
+/**
+ * Resolves the effective IANA timezone for a user: prefers an explicit valid override
+ * (persisting it opportunistically), then falls back to `users.time_zone`, then undefined (UTC).
+ */
+export async function resolveUserTimeZone(
+  userId: string,
+  explicitTimeZone?: unknown
+): Promise<string | undefined> {
+  const normalizedExplicit = normalizeIanaTimeZone(explicitTimeZone);
+  if (normalizedExplicit) {
+    await rememberUserTimeZone(userId, normalizedExplicit);
+    return normalizedExplicit;
+  }
+  if (!userId || !UUID_RE.test(userId)) {
+    return undefined;
+  }
+  try {
+    const user = await db.User.findByPk(userId, { attributes: ['timeZone'] });
+    return normalizeIanaTimeZone(user?.timeZone) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface UpsertBudgetDefaultInput {
   category: string;
@@ -49,8 +109,16 @@ export function validateBudgetCategory(category: unknown): string {
 export async function getMonthlyBudget(
   userId: string,
   monthStr?: string,
-  options: { timeZone?: string; now?: Date } = {}
+  options: {
+    timeZone?: string;
+    now?: Date;
+    excludePending?: boolean;
+    persistTimeZone?: boolean;
+  } = {}
 ): Promise<MonthlyBudgetSnapshot> {
+  if (options.timeZone && options.persistTimeZone !== false) {
+    await rememberUserTimeZone(userId, options.timeZone);
+  }
   const now = options.now ?? new Date();
   const today = getCurrentDateInTimeZone(options.timeZone, now);
   const targetMonthKey = monthStr ? normalizeMonthKey(monthStr) : today.monthKey;
@@ -103,6 +171,8 @@ export async function getMonthlyBudget(
     }
   );
 
+  const pendingClause = options.excludePending ? 'AND "pending" = FALSE' : '';
+
   // Single SQL aggregation over all non-Transfer, non-Income transactions in the rollover window
   const spendRows = (await db.sequelize.query(
     `
@@ -114,6 +184,7 @@ export async function getMonthlyBudget(
     WHERE "user_id" = :userId
       AND "date" >= :earliestStartMonth
       AND "date" <= :targetMonthEnd
+      ${pendingClause}
       AND COALESCE(NULLIF("category", ''), 'Other') NOT IN ('Income', 'Transfer')
     GROUP BY DATE_TRUNC('month', "date"), COALESCE(NULLIF("category", ''), 'Other')
     `,
@@ -201,6 +272,9 @@ async function freezePriorMonths(
 export async function upsertBudgetDefault(userId: string, input: UpsertBudgetDefaultInput) {
   const category = validateBudgetCategory(input.category);
   const amount = validateBudgetAmount(input.amount);
+  if (input.timeZone) {
+    await rememberUserTimeZone(userId, input.timeZone);
+  }
   const today = getCurrentDateInTimeZone(input.timeZone);
   const effectiveStartMonth = input.startMonth
     ? normalizeMonthKey(input.startMonth)
@@ -261,6 +335,9 @@ export async function deleteBudgetDefault(
   options: { timeZone?: string } = {}
 ): Promise<boolean> {
   const category = validateBudgetCategory(categoryInput);
+  if (options.timeZone) {
+    await rememberUserTimeZone(userId, options.timeZone);
+  }
   const today = getCurrentDateInTimeZone(options.timeZone);
 
   return await db.sequelize.transaction(async (transaction) => {

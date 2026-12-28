@@ -72,7 +72,8 @@ Chosen Option: **Option 2**, implemented across five coordinated layers:
 
 ### Negative Impacts / Trade-offs
 
-- Per spec non-goals for v1, split transactions across multiple categories, multi-currency / shared household budgets, automatic budget push alerts, and AI-generated budgets/rules are deferred.
+- Per spec non-goals for v1, split transactions across multiple categories, multi-currency / shared household budgets, and AI-generated budgets/rules are deferred.
+- Automatic budget push alerts were deferred here and are delivered separately by [ADR-0010](./0010-idempotent-budget-threshold-alerts.md) (80%/100% threshold alerts, once per category per month).
 
 ## Validation & Benchmarks
 

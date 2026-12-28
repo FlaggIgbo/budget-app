@@ -3,6 +3,7 @@ import db = require('../../models');
 import eventBus = require('../events/eventBus.service');
 import posthogErrors = require('../infrastructure/posthog-errors.service');
 import { matchesRule } from '../rules/matcher';
+import budgetAlerts = require('../budgets/budget-alerts');
 
 // ============================================================================
 // RABBITMQ RULE BACKFILL WORKER
@@ -140,6 +141,14 @@ export async function applyRuleToPastTransactions(
     if (transactions.length < BATCH_SIZE) {
       hasMore = false;
     }
+  }
+
+  // Bulk re-categorization can cross a budget threshold for any affected category
+  if (updatedCount > 0) {
+    await budgetAlerts.evaluateBudgetThresholdsSafely(userId, {
+      action: 'rule.backfill',
+      ruleId,
+    });
   }
 
   // Emit completion domain event

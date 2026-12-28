@@ -6,6 +6,7 @@ import syncWorker = require('./sync.worker');
 import disconnectHandler = require('./disconnect.handler');
 import emailService = require('../communications/email.service');
 import eventBus = require('../events/eventBus.service');
+import budgetAlerts = require('../budgets/budget-alerts');
 import queueService = require('../jobs/queue.service');
 import { CANONICAL_CATEGORIES, isValidCategory } from '../categorization';
 
@@ -50,7 +51,8 @@ function listCategories(): string[] {
 async function updateTransaction(
   userId: string,
   transactionId: string,
-  patch: { category?: unknown; description?: unknown }
+  patch: { category?: unknown; description?: unknown },
+  options: { timeZone?: string } = {}
 ) {
   const hasCategory = patch.category !== undefined;
   const hasDescription = patch.description !== undefined;
@@ -111,7 +113,22 @@ async function updateTransaction(
     updates.descriptionSource = 'user';
   }
 
+  const previousCategory = txn.category;
   await txn.update(updates);
+
+  // Changing a transaction's category moves spend between categories, which can
+  // cross a budget threshold without any sync taking place.
+  if (validatedCategory !== undefined && validatedCategory !== previousCategory) {
+    await budgetAlerts.evaluateBudgetThresholdsSafely(
+      userId,
+      {
+        action: 'transaction.update',
+        transactionId,
+      },
+      { timeZone: options.timeZone }
+    );
+  }
+
   return serializeTransaction(txn);
 }
 
@@ -176,7 +193,11 @@ async function createEnrollment(
 }
 
 // Trigger Sync Worker for one enrollment or all user enrollments (POST /transactions/sync)
-async function syncUserTransactions(userId, enrollmentId = null) {
+async function syncUserTransactions(
+  userId,
+  enrollmentId = null,
+  options: { timeZone?: string } = {}
+) {
   if (enrollmentId) {
     const enrollment = await db.Enrollment.findOne({
       where: { enrollmentId, userId },
@@ -185,6 +206,14 @@ async function syncUserTransactions(userId, enrollmentId = null) {
       return null;
     }
     const accounts = await syncWorker.syncEnrollmentData(enrollment, userId);
+    await budgetAlerts.evaluateBudgetThresholdsSafely(
+      userId,
+      {
+        action: 'sync.manual',
+        enrollmentId: enrollment.enrollmentId,
+      },
+      { timeZone: options.timeZone }
+    );
     return [
       {
         enrollmentId: enrollment.enrollmentId,
@@ -195,7 +224,17 @@ async function syncUserTransactions(userId, enrollmentId = null) {
     ];
   }
 
-  return await syncWorker.syncAllUserEnrollments(userId);
+  const synced = await syncWorker.syncAllUserEnrollments(userId);
+  if (Array.isArray(synced) && synced.length > 0) {
+    await budgetAlerts.evaluateBudgetThresholdsSafely(
+      userId,
+      {
+        action: 'sync.manual',
+      },
+      { timeZone: options.timeZone }
+    );
+  }
+  return synced;
 }
 
 // List all connected bank institutions (enrollments) for a user
@@ -356,7 +395,7 @@ async function listStoredTransactions(userId, filters: Record<string, any> = {})
 }
 
 // Sync and return bank accounts for a specific enrollment
-async function getAccountsForEnrollment(userId, enrollmentId) {
+async function getAccountsForEnrollment(userId, enrollmentId, options: { timeZone?: string } = {}) {
   const enrollment = await db.Enrollment.findOne({
     where: { enrollmentId, userId },
   });
@@ -366,6 +405,14 @@ async function getAccountsForEnrollment(userId, enrollmentId) {
   }
 
   const accounts = await syncWorker.syncEnrollmentData(enrollment, userId);
+  await budgetAlerts.evaluateBudgetThresholdsSafely(
+    userId,
+    {
+      action: 'sync.enrollment_accounts',
+      enrollmentId: enrollment.enrollmentId,
+    },
+    { timeZone: options.timeZone }
+  );
   return accounts;
 }
 
