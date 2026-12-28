@@ -13,7 +13,7 @@ import posthogErrors = require('./services/infrastructure/posthog-errors.service
 import posthogLogs = require('./services/infrastructure/posthog-logs.service');
 import { runMigrations } from './services/infrastructure/migration-runner';
 import { backfillLegacyTransactions } from './services/infrastructure/transaction-schema';
-const { pushQueue } = pushServiceModule;
+const { pushQueue, pushConfigCheck } = pushServiceModule;
 const PORT = process.env.PORT || 4000;
 let server: http.Server | null = null;
 
@@ -34,6 +34,14 @@ async function startServer(): Promise<void> {
 
   console.log('Database ready.');
   posthogLogs.emit('info', 'database_ready');
+
+  // 2c. Fail fast (or warn loudly) when Web Push cannot deliver. Without this, a
+  // deployment with no VAPID keys looks healthy while every delivery silently fails.
+  const pushConfigStatus = pushConfigCheck.assertPushNotificationsConfigured();
+  posthogLogs.emit(pushConfigStatus.configured ? 'info' : 'warn', 'push_config_checked', {
+    pushConfigured: pushConfigStatus.configured,
+    pushEphemeral: pushConfigStatus.ephemeral,
+  });
 
   // 3. Start RabbitMQ event consumers & transactional outbox relay
   try {

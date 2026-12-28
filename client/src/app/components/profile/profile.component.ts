@@ -409,6 +409,16 @@ export type Profile = UserProfile;
           </div>
 
           <mat-card-content class="passkey-body">
+            @if (pushService.serverConfigured() === false) {
+              <div class="error-banner push-config-banner" role="alert">
+                <mat-icon>error_outline</mat-icon>
+                <span>
+                  Push notifications are disabled on the server: VAPID keys are not configured, so
+                  no alerts can be delivered. An operator must set VAPID_PUBLIC_KEY and
+                  VAPID_PRIVATE_KEY (see docs/runbooks/web-push-notifications.md).
+                </span>
+              </div>
+            }
             @if (!pushService.isSupported()) {
               <div class="passkey-row">
                 <div class="passkey-meta">
@@ -473,7 +483,7 @@ export type Profile = UserProfile;
                   type="button"
                   class="btn-primary btn-enable-push"
                   (click)="enablePushNotifications()"
-                  [disabled]="pushService.loading()"
+                  [disabled]="pushService.loading() || pushService.serverConfigured() === false"
                 >
                   <mat-icon>notifications_active</mat-icon>
                   {{ pushService.loading() ? 'Enabling…' : 'Enable Notifications' }}

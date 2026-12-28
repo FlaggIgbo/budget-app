@@ -21,6 +21,7 @@ describe('ProfileComponent', () => {
     subscriptionCount: ReturnType<typeof signal<number>>;
     loading: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<string | null>>;
+    serverConfigured: ReturnType<typeof signal<boolean | null>>;
     refreshStatus: jasmine.Spy;
     subscribe: jasmine.Spy;
     unsubscribe: jasmine.Spy;
@@ -143,6 +144,7 @@ describe('ProfileComponent', () => {
       subscriptionCount: signal(0),
       loading: signal(false),
       error: signal<string | null>(null),
+      serverConfigured: signal<boolean | null>(true),
       refreshStatus: jasmine.createSpy('refreshStatus').and.returnValue(Promise.resolve()),
       subscribe: jasmine.createSpy('subscribe').and.callFake(async () => {
         pushServiceMock.isSubscribed.set(true);
@@ -331,6 +333,18 @@ describe('ProfileComponent', () => {
     fixture.detectChanges();
     expect(pushServiceMock.unsubscribe).toHaveBeenCalled();
     expect(compiled.querySelector('.btn-enable-push')).toBeTruthy();
+  });
+
+  it('should warn and block enabling notifications when the server has no VAPID keys', () => {
+    pushServiceMock.serverConfigured.set(false);
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const banner = compiled.querySelector('.push-config-banner');
+    expect(banner?.textContent).toContain('VAPID keys are not configured');
+
+    const enableBtn = compiled.querySelector('.btn-enable-push') as HTMLButtonElement;
+    expect(enableBtn.disabled).toBeTrue();
   });
 
   it('should reject invalid email addresses on profile email change', async () => {

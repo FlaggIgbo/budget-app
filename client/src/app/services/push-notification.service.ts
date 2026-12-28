@@ -51,6 +51,8 @@ export class PushNotificationService {
   readonly subscriptionCount = signal<number>(0);
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  // null = unknown (offline or not yet fetched), true = server can sign pushes
+  readonly serverConfigured = signal<boolean | null>(null);
 
   constructor(private api: ApiService) {}
 
@@ -161,6 +163,14 @@ export class PushNotificationService {
       this.subscriptionCount.set(serverStatus.count);
     } catch {
       // Ignore if offline or unauthenticated
+    }
+
+    // Surface a server that cannot sign pushes instead of only failing on subscribe
+    try {
+      const vapid = await firstValueFrom(this.api.get<VapidKeyResponse>('/push/vapid-public-key'));
+      this.serverConfigured.set(Boolean(vapid.configured && vapid.vapidPublicKey));
+    } catch {
+      this.serverConfigured.set(null);
     }
   }
 
