@@ -196,6 +196,24 @@ async function handlePushEvent(envelope, ch) {
 
   const result = await pushWorker.processPushJob(job);
 
+  // A user with no subscribed devices receives nothing at all. Tracking it explicitly keeps
+  // the acceptance criterion ("crossing 80% sends one alert") honest: the monthly ledger can
+  // record an alert while zero humans are reachable.
+  if (result.status === 'no_subscriptions') {
+    posthogErrors.captureMessage(
+      'Push notification skipped: user has no subscribed devices',
+      'warn',
+      {
+        service: 'push_service.queue',
+        action: 'handlePushEvent',
+        userId: job.userId,
+        source: job.source,
+        eventId: envelope.id,
+        pushStatus: result.status,
+      }
+    );
+  }
+
   if (result.status === 'retry_needed' && result.retryableEndpoints.length > 0) {
     const nextAttempt = (job.attempt || 0) + 1;
     const retryEndpoints = result.retryableEndpoints.map((entry) => entry.endpoint);

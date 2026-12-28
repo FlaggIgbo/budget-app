@@ -11,6 +11,7 @@ import {
   CategoryBudgetStatus,
   MonthlyBudgetSnapshot,
 } from '../../services/budget.service';
+import { PushNotificationService } from '../../services/push-notification.service';
 import { getCategoryIcon } from '../../utils/material-icons.util';
 import {
   BudgetDialogComponent,
@@ -42,6 +43,19 @@ function formatShortMonth(ym: string): string {
   const [yStr, mStr] = ym.split('-');
   const date = new Date(Number(yStr), Number(mStr) - 1, 1);
   return new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date);
+}
+
+const ALERTS_PROMPT_DISMISSED_KEY = 'budget-app:budget-alerts-prompt-dismissed';
+
+function readAlertsPromptDismissed(): boolean {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+  try {
+    return localStorage.getItem(ALERTS_PROMPT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 @Component({
@@ -97,6 +111,48 @@ function formatShortMonth(ym: string): string {
           </button>
         </div>
       </header>
+
+      @if (showAlertsPrompt()) {
+        <mat-card
+          appearance="outlined"
+          class="section-card budget-alerts-prompt"
+          role="region"
+          aria-label="Enable budget alerts"
+        >
+          <mat-card-content class="alerts-prompt-body">
+            <mat-icon class="alerts-prompt-icon" aria-hidden="true">notifications_active</mat-icon>
+            <div class="alerts-copy">
+              <strong>Turn on budget alerts</strong>
+              <p>{{ alertsPromptBody() }}</p>
+              @if (pushService.error(); as pushErr) {
+                <p class="alerts-error">{{ pushErr }}</p>
+              }
+            </div>
+            <div class="alerts-actions">
+              @if (pushService.permission() !== 'denied') {
+                <button
+                  mat-flat-button
+                  type="button"
+                  class="btn-enable-alerts"
+                  (click)="enableBudgetAlerts()"
+                  [disabled]="pushService.loading()"
+                >
+                  <mat-icon>notifications</mat-icon>
+                  {{ pushService.loading() ? 'Enabling…' : 'Enable alerts' }}
+                </button>
+              }
+              <button
+                mat-stroked-button
+                type="button"
+                class="btn-dismiss-alerts"
+                (click)="dismissAlertsPrompt()"
+              >
+                Not now
+              </button>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
 
       @if (error()) {
         <mat-card appearance="outlined" class="section-card error-card" role="alert">
@@ -361,6 +417,45 @@ function formatShortMonth(ym: string): string {
   `,
   styles: [
     `
+      .budget-alerts-prompt {
+        border-color: var(--mat-sys-primary, #6750a4);
+      }
+
+      .alerts-prompt-body {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .alerts-prompt-icon {
+        color: var(--mat-sys-primary, #6750a4);
+      }
+
+      .alerts-copy {
+        flex: 1 1 260px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .alerts-copy p {
+        margin: 0;
+        font-size: 13px;
+        opacity: 0.75;
+      }
+
+      .alerts-copy .alerts-error {
+        color: #b3261e;
+        opacity: 1;
+      }
+
+      .alerts-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
       .budgets-page {
         display: flex;
         flex-direction: column;
@@ -844,6 +939,7 @@ function formatShortMonth(ym: string): string {
 export class BudgetsComponent implements OnInit {
   private readonly budgetService = inject(BudgetService);
   private readonly dialog = inject(MatDialog);
+  readonly pushService = inject(PushNotificationService);
 
   readonly getCategoryIcon = getCategoryIcon;
 
@@ -852,6 +948,7 @@ export class BudgetsComponent implements OnInit {
   readonly snapshot = signal<MonthlyBudgetSnapshot | null>(null);
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  readonly alertsPromptDismissed = signal<boolean>(readAlertsPromptDismissed());
 
   readonly monthLabel = computed(() => formatMonthLabel(this.selectedMonth()));
   readonly shortMonthLabel = computed(() => formatShortMonth(this.selectedMonth()));
@@ -874,6 +971,26 @@ export class BudgetsComponent implements OnInit {
     return Math.max(0, Math.min(100, this.overallSpendPct()));
   });
 
+  // Prompt for push notifications once the user actually has a target to alert on.
+  // Without a subscription the 80%/100% alerts are claimed in the ledger but never reach a
+  // human, so the acceptance criterion can be met while the user hears nothing.
+  readonly showAlertsPrompt = computed(() => {
+    const hasTargets = (this.snapshot()?.categories ?? []).length > 0;
+    if (!hasTargets || this.alertsPromptDismissed()) {
+      return false;
+    }
+    if (!this.pushService.isSupported()) {
+      return false;
+    }
+    return this.pushService.permission() !== 'granted';
+  });
+
+  readonly alertsPromptBody = computed(() =>
+    this.pushService.permission() === 'denied'
+      ? 'Notifications are blocked for this site. Allow them in your browser settings to receive budget alerts.'
+      : 'Get a notification when a category crosses 80% and 100% of its budget. Alerts are delivered by push, so this device needs notifications enabled.'
+  );
+
   readonly monthPaceTickPct = computed<number | null>(() => {
     const daysLeft = this.snapshot()?.summary.daysLeft;
     if (daysLeft === null || daysLeft === undefined) {
@@ -887,6 +1004,25 @@ export class BudgetsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadBudget();
+    void this.pushService.refreshStatus();
+  }
+
+  // Ask the browser for notification permission and register this device for push alerts
+  async enableBudgetAlerts(): Promise<void> {
+    await this.pushService.subscribe();
+  }
+
+  // Remember the dismissal so the prompt does not nag on every visit
+  dismissAlertsPrompt(): void {
+    this.alertsPromptDismissed.set(true);
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.setItem(ALERTS_PROMPT_DISMISSED_KEY, '1');
+    } catch {
+      // Storage disabled (private browsing): the dismissal stays session-only
+    }
   }
 
   loadBudget(): void {
