@@ -1,6 +1,7 @@
 import { createClient } from 'redis';
 import db = require('../models');
 import pushService = require('./push.service');
+import pushTelemetry = require('./push.telemetry');
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 
 // ============================================================================
@@ -96,7 +97,7 @@ async function claimDedupeKey(userId, dedupeKey, ttlSeconds = DEFAULT_DEDUPE_TTL
 }
 
 // Process a single push notification job across all stored PostgreSQL devices for the user
-async function processPushJob(job) {
+async function runPushJob(job) {
   const { userId, notification, dedupeKey, dedupeTtlSeconds, targetEndpoints, attempt = 0 } = job;
 
   // Only enforce dedupe on the first delivery attempt (retries for transient failures must proceed)
@@ -185,6 +186,15 @@ async function processPushJob(job) {
     retryableEndpoints,
     failedEndpoints,
   };
+}
+
+// Public entrypoint: run the job, then record its outcome (one log line + counters).
+// The wrapper exists so every exit path — deduplicated, no_subscriptions, retry and
+// completed — is measured, without repeating telemetry in each branch.
+async function processPushJob(job) {
+  const result = await runPushJob(job);
+  pushTelemetry.recordPushJobOutcome(job, result);
+  return result;
 }
 
 export = {
