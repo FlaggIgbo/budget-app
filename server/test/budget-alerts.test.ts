@@ -17,6 +17,7 @@ import queueService = require('../services/jobs/queue.service');
 import ruleBackfillWorker = require('../services/jobs/rule-backfill.worker');
 import posthogErrors = require('../services/infrastructure/posthog-errors.service');
 import { getMonthlyBudget } from '../services/budgets/budget.service';
+import * as notificationTypes from '../services/notifications/notification.types';
 import { createMockAmqpBroker } from './helpers/mockAmqp';
 import budgetAlerts = require('../services/budgets/budget-alerts');
 import budgetCalculator = require('../services/budgets/budget.calculator');
@@ -74,6 +75,26 @@ describe('Budget alert threshold math', () => {
       { threshold: 80, percentUsed: 80 },
     ]);
     assert.deepStrictEqual(budgetAlerts.computeCrossedThresholds(240.23, 300.3), []);
+  });
+});
+
+describe('Notification type catalog', () => {
+  it('derives alertable thresholds from the rule table in ascending order', () => {
+    assert.deepStrictEqual(notificationTypes.getBudgetAlertThresholds('category'), [80, 100]);
+    // No global-scope rules yet, but the scope exists so adding them needs no new enum member
+    assert.deepStrictEqual(notificationTypes.getBudgetAlertThresholds('global'), []);
+  });
+
+  it('maps each threshold to a readable string notification type', () => {
+    assert.strictEqual(
+      notificationTypes.findBudgetAlertRuleByThreshold(80)?.notificationType,
+      'budget_80_percent_hit'
+    );
+    assert.strictEqual(
+      notificationTypes.findBudgetAlertRuleByThreshold(100)?.notificationType,
+      'budget_100_percent_hit'
+    );
+    assert.strictEqual(notificationTypes.findBudgetAlertRuleByThreshold(55), undefined);
   });
 });
 
@@ -197,6 +218,7 @@ describe('Budget threshold alerts (durable ledger + outbox + call-site hooks)', 
     assert.strictEqual(totalEmitted.length, 1, 'concurrent syncs must emit exactly one alert');
     assert.strictEqual(totalEmitted[0].category, 'Groceries');
     assert.strictEqual(totalEmitted[0].threshold, 80);
+    assert.strictEqual(totalEmitted[0].notificationType, 'budget_80_percent_hit');
     assert.strictEqual(totalEmitted[0].netSpent, 420);
     assert.strictEqual(totalEmitted[0].totalAvailable, 500);
 
@@ -206,6 +228,11 @@ describe('Budget threshold alerts (durable ledger + outbox + call-site hooks)', 
 
     const events = await userThresholdOutboxEvents();
     assert.strictEqual(events.length, 1, 'only one outbox event may exist');
+    assert.strictEqual(
+      events[0].payload.notificationType,
+      'budget_80_percent_hit',
+      'the outbox payload must carry the typed notification, not just a magic 80'
+    );
 
     const ledgerRows = await db.BudgetAlertEvent.findAll({ where: { userId: testUser.id } });
     assert.strictEqual(ledgerRows.length, 1);
@@ -239,6 +266,7 @@ describe('Budget threshold alerts (durable ledger + outbox + call-site hooks)', 
     assert.strictEqual(events[0].payload.category, 'Food & Drink');
     assert.strictEqual(events[0].payload.month, '2026-12');
     assert.strictEqual(events[0].payload.threshold, 100);
+    assert.strictEqual(events[0].payload.notificationType, 'budget_100_percent_hit');
     assert.strictEqual(events[0].payload.netSpent, 360);
     assert.strictEqual(events[0].payload.totalAvailable, 300);
     assert.strictEqual(events[0].payload.percentUsed, 120);
@@ -565,6 +593,10 @@ describe('Budget threshold alert push delivery', () => {
     assert.strictEqual(job84.dedupeKey, 'budget:Food & Drink:2026-12:80');
     assert.ok(job84.dedupeTtlSeconds > 0, 'dedupe TTL should cover the rest of the month');
     assert.strictEqual(job84.urgency, 'normal');
+    // The alert family travels with the job instead of being re-inferred from `threshold >= 100`
+    assert.strictEqual(job84.notificationType, 'budget_80_percent_hit');
+    assert.strictEqual(job84.notification.data.notificationType, 'budget_80_percent_hit');
+    assert.strictEqual(job84.notification.data.scope, 'category');
 
     const exhausted = pushQueue.mapEventToPushJob({
       id: 'evt_budget_100',
@@ -590,6 +622,62 @@ describe('Budget threshold alert push delivery', () => {
     // Keeps a distinct threshold-scoped Redis dedupeKey so 100% still delivers after 80%
     assert.strictEqual(exhausted.dedupeKey, 'budget:Food & Drink:2026-12:100');
     assert.strictEqual(exhausted.urgency, 'high');
+    assert.strictEqual(exhausted.notificationType, 'budget_100_percent_hit');
+  });
+
+  it('selects copy from the typed notification and rejects type/threshold disagreements', () => {
+    const typed = pushQueue.mapEventToPushJob({
+      id: 'evt_typed_100',
+      type: THRESHOLD_EVENT,
+      payload: {
+        userId: 'usr_budget_1',
+        category: 'Groceries',
+        month: '2026-12',
+        notificationType: 'budget_100_percent_hit',
+        threshold: 100,
+        percentUsed: 101,
+        netSpent: 505,
+        totalAvailable: 500,
+      },
+    });
+    assert.ok(typed);
+    assert.strictEqual(typed.notification.title, "You've used your Groceries budget");
+    assert.strictEqual(typed.urgency, 'high');
+
+    // An 80% label on a 100% crossing would tell the user the wrong thing: ignore it
+    assert.strictEqual(
+      pushQueue.mapEventToPushJob({
+        id: 'evt_type_mismatch',
+        type: THRESHOLD_EVENT,
+        payload: {
+          userId: 'usr_budget_1',
+          category: 'Groceries',
+          month: '2026-12',
+          notificationType: 'budget_80_percent_hit',
+          threshold: 100,
+          percentUsed: 101,
+          netSpent: 505,
+          totalAvailable: 500,
+        },
+      }),
+      null
+    );
+
+    // Known but non-budget notifications must never render budget copy
+    assert.strictEqual(
+      pushQueue.mapEventToPushJob({
+        id: 'evt_foreign_type',
+        type: THRESHOLD_EVENT,
+        payload: {
+          userId: 'usr_budget_1',
+          category: 'Groceries',
+          month: '2026-12',
+          notificationType: 'bank_sync_completed',
+          threshold: 100,
+        },
+      }),
+      null
+    );
   });
 
   it('ignores malformed threshold events', () => {

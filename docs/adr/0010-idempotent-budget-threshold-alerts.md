@@ -62,6 +62,12 @@ Chosen Option: **Option 2**, implemented as follows:
    - `bank.service.ts` (`syncUserTransactions` for `POST /api/bank/transactions/sync`, `getAccountsForEnrollment` for `GET /api/bank/enrollments/:enrollmentId/accounts`, and `updateTransaction` when a posted transaction's category changes), `queue.service.ts` (background RabbitMQ syncs), and `rule-backfill.worker.ts` (after a rule backfill updates rows).
    - All call sites invoke `evaluateBudgetThresholdsSafely()`, capturing exceptions to PostHog and returning `null` so alerts can never fail a sync, an edit, or a backfill.
 
+6. **Typed notification vocabulary (`server/services/notifications/notification.types.ts`):**
+   - Alert families are a string enum — `NotificationType.Budget80PercentHit = 'budget_80_percent_hit'`, `NotificationType.Budget100PercentHit = 'budget_100_percent_hit'`, plus the existing bank/plaid families — rather than magic `80`/`100` literals that doubled as arithmetic inputs and implicit type selectors (`threshold >= 100`).
+   - `BUDGET_ALERT_RULES` is the single source of truth pairing a `notificationType`, a `scope` (`category` today, `global` reserved for whole-month alerts), a `thresholdPercent`, and an `urgency`. The evaluator's alert set, the ledger's supported values, push copy, urgency, and Redis dedupe keys all derive from it.
+   - **Severity is `thresholdPercent`, never enum position.** String values keep `outbox_events` payloads, RabbitMQ messages, and PostHog traces readable, and inserting a new tier (50, 90, …) cannot silently reorder "highest crossed threshold wins" coalescing the way ordinals (`= 1`, `= 2`) would.
+   - `budget.threshold_crossed` payloads now carry `notificationType`; the push service resolves copy via an exhaustive `switch` on that type. Payloads written before the enum (in-flight outbox backlogs, retried jobs) still resolve by `threshold`, while a payload whose `notificationType` disagrees with its `threshold` is dropped instead of delivering the wrong severity.
+
 ## Consequences
 
 ### Positive Impacts
@@ -76,7 +82,8 @@ Chosen Option: **Option 2**, implemented as follows:
 
 - Alerts are evaluated on spend _crossings_, not continuously: if a user refunds past a threshold and re-crosses it within the same month, no second alert is sent. This is intentional ("one alert per threshold per month").
 - Lowering a category budget mid-month alerts once on the next sync/spend evaluation rather than buzzing the user's phone while they are actively editing `/budgets`.
-- Alert thresholds (`80`, `100`) are a fixed constant; user-configurable thresholds are not supported.
+- Alert thresholds (`80`, `100`) are declared in `BUDGET_ALERT_RULES`; user-configurable thresholds are not supported.
+- Adding a tier requires a rule row, push copy for the new `NotificationType`, and a migration widening the `budget_alert_events` `threshold` `CHECK` constraint.
 
 ## Validation & Benchmarks
 
@@ -88,10 +95,12 @@ Chosen Option: **Option 2**, implemented as follows:
   - Ledger month rollover re-alerting in month `N+1` and `America/Chicago` Dec 31 evening timezone boundary handling.
   - Integration tests across `bankService.syncUserTransactions`, `queueService.handleSyncEvent`, `bankService.updateTransaction`, `ruleBackfillWorker.applyRuleToPastTransactions`, and `evaluateBudgetThresholdsSafely`.
   - Push mapping (accurate `%` title, banner-upgrading `tag`, threshold-scoped `dedupeKey`, urgency) and duplicate-event delivery collapsing to one send while allowing 100% upgrades.
+  - Notification catalog + typed delivery: thresholds derived ascending from `BUDGET_ALERT_RULES`, threshold→`NotificationType` mapping, copy selected by type, and type/threshold disagreement or foreign types dropped.
 
 ## References & Related Artifacts
 
 - [`server/services/budgets/budget-alerts.ts`](../../server/services/budgets/budget-alerts.ts)
+- [`server/services/notifications/notification.types.ts`](../../server/services/notifications/notification.types.ts)
 - [`server/migrations/00000000000004-create-budget-alert-events.ts`](../../server/migrations/00000000000004-create-budget-alert-events.ts)
 - [`server/migrations/00000000000005-add-user-time-zone.ts`](../../server/migrations/00000000000005-add-user-time-zone.ts)
 - [`server/models/BudgetAlertEvent.ts`](../../server/models/BudgetAlertEvent.ts)

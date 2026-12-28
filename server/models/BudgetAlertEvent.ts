@@ -1,4 +1,5 @@
 import { DataTypes, Sequelize } from 'sequelize';
+import { BUDGET_ALERT_THRESHOLDS } from '../services/notifications/notification.types';
 
 export = (sequelize: Sequelize) => {
   // Durable ledger of budget threshold alerts already sent for a
@@ -36,7 +37,9 @@ export = (sequelize: Sequelize) => {
         type: DataTypes.INTEGER,
         allowNull: false,
         validate: {
-          isIn: [[80, 100]],
+          // Derived from BUDGET_ALERT_RULES so a new tier cannot be persisted
+          // before the evaluator/push copy know how to render it.
+          isIn: [[...BUDGET_ALERT_THRESHOLDS] as number[]],
         },
       },
       netSpent: {

@@ -9,6 +9,10 @@ import { QueryInterface } from 'sequelize';
  * transaction that writes the `outbox_events` row, so concurrent or repeated syncs
  * can never emit a duplicate alert. Redis TTL dedupe in the push worker remains a
  * second, best-effort delivery guard on top of this.
+ *
+ * NOTE: the `threshold` CHECK values are the category-scope thresholds declared in
+ * `server/services/notifications/notification.types.ts` (BUDGET_ALERT_RULES). Adding a
+ * tier means adding a rule there and a migration that widens this constraint.
  */
 export async function up({ context: queryInterface }: { context: QueryInterface }): Promise<void> {
   const { sequelize } = queryInterface;

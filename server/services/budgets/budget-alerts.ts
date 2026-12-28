@@ -6,6 +6,11 @@ import outboxRelay = require('../events/outbox.relay');
 import posthogErrors = require('../infrastructure/posthog-errors.service');
 import { getMonthlyBudget, resolveUserTimeZone } from './budget.service';
 import { fromCents, getCurrentDateInTimeZone, toCents, toYearMonth } from './budget.calculator';
+import {
+  BUDGET_ALERT_THRESHOLDS,
+  findBudgetAlertRuleByThreshold,
+  NotificationType,
+} from '../notifications/notification.types';
 
 // ============================================================================
 // BUDGET THRESHOLD ALERTS
@@ -22,10 +27,11 @@ import { fromCents, getCurrentDateInTimeZone, toCents, toYearMonth } from './bud
 // to call this evaluator unconditionally.
 // ============================================================================
 
-export const BUDGET_ALERT_THRESHOLDS = [80, 100] as const;
+// Thresholds and their notification types live in one place so the evaluator, the
+// durable ledger, and the push service can never disagree about which tier is which.
+export { BUDGET_ALERT_THRESHOLDS, NotificationType };
 export type BudgetAlertThreshold = (typeof BUDGET_ALERT_THRESHOLDS)[number];
 
-const ALERTABLE_THRESHOLDS: readonly number[] = BUDGET_ALERT_THRESHOLDS;
 const PERCENT_PRECISION = 100; // two decimal places on percentUsed
 
 export interface CrossedThreshold {
@@ -35,6 +41,8 @@ export interface CrossedThreshold {
 
 export interface BudgetAlertRecord extends CrossedThreshold {
   category: string;
+  /** Notification family for this threshold, e.g. `budget_80_percent_hit`. */
+  notificationType: NotificationType;
   netSpent: number;
   totalAvailable: number;
 }
@@ -78,7 +86,7 @@ export function computeCrossedThresholds(
   const percentUsed =
     Math.round(((spentCents * 100) / availableCents) * PERCENT_PRECISION) / PERCENT_PRECISION;
 
-  return ALERTABLE_THRESHOLDS.filter(
+  return BUDGET_ALERT_THRESHOLDS.filter(
     (threshold) => spentCents * 100 >= availableCents * threshold
   ).map((threshold) => ({ threshold, percentUsed }));
 }
@@ -181,9 +189,14 @@ export async function evaluateBudgetThresholds(
     const totalAvailable = fromCents(toCents(category.target) + toCents(category.carryOver));
     const netSpent = fromCents(toCents(category.netSpent));
     for (const crossed of computeCrossedThresholds(netSpent, totalAvailable)) {
+      const rule = findBudgetAlertRuleByThreshold(crossed.threshold);
+      if (!rule) {
+        continue;
+      }
       candidates.push({
         category: category.category,
         threshold: crossed.threshold,
+        notificationType: rule.notificationType,
         percentUsed: crossed.percentUsed,
         netSpent,
         totalAvailable,
@@ -206,6 +219,8 @@ export async function evaluateBudgetThresholds(
     const highestByCategory = new Map<string, BudgetAlertRecord>();
     for (const record of claimedRecords) {
       const existing = highestByCategory.get(record.category);
+      // Ranked by percent consumed, never by enum position, so inserting a new tier
+      // (e.g. 50% or 90%) cannot reorder which alert wins the coalescing race.
       if (!existing || record.threshold > existing.threshold) {
         highestByCategory.set(record.category, record);
       }
@@ -222,6 +237,9 @@ export async function evaluateBudgetThresholds(
             userId,
             category: alert.category,
             month: toYearMonth(monthKey),
+            // Canonical notification selector for the push service, so delivery never
+            // has to re-derive the alert family from a magic number.
+            notificationType: alert.notificationType,
             threshold: alert.threshold,
             percentUsed: alert.percentUsed,
             netSpent: alert.netSpent,
@@ -274,6 +292,7 @@ export async function evaluateBudgetThresholdsSafely(
 
 export default {
   BUDGET_ALERT_THRESHOLDS,
+  NotificationType,
   computeCrossedThresholds,
   evaluateBudgetThresholds,
   evaluateBudgetThresholdsSafely,
