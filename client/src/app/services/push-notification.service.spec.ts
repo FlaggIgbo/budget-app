@@ -135,4 +135,61 @@ describe('PushNotificationService (Native MDN Push API & PushSubscription)', () 
     expect(res?.ok).toBeTrue();
     expect(res?.delivery?.deliveredCount).toBe(1);
   });
+
+  it('fetches subscriptions and VAPID config in parallel and sets serverConfigured=true', async () => {
+    const fetchPromise = service.fetchServerPushState();
+
+    // Both requests must be in-flight at the same time (no sequential waterfall)
+    const subsReq = httpMock.expectOne('/api/push/subscriptions');
+    const vapidReq = httpMock.expectOne('/api/push/vapid-public-key');
+
+    subsReq.flush({ count: 2, subscriptions: [] });
+    vapidReq.flush({ configured: true, vapidPublicKey: 'BAECAw' });
+
+    await fetchPromise;
+    expect(service.subscriptionCount()).toBe(2);
+    expect(service.serverConfigured()).toBeTrue();
+  });
+
+  it('sets serverConfigured=false when the server reports push is unconfigured', async () => {
+    const fetchPromise = service.fetchServerPushState();
+
+    const subsReq = httpMock.expectOne('/api/push/subscriptions');
+    const vapidReq = httpMock.expectOne('/api/push/vapid-public-key');
+
+    subsReq.flush({ count: 0, subscriptions: [] });
+    vapidReq.flush({ configured: false, vapidPublicKey: null });
+
+    await fetchPromise;
+    expect(service.serverConfigured()).toBeFalse();
+  });
+
+  it('isolates partial failures: 401 on subscriptions still updates serverConfigured', async () => {
+    const fetchPromise = service.fetchServerPushState();
+
+    const subsReq = httpMock.expectOne('/api/push/subscriptions');
+    const vapidReq = httpMock.expectOne('/api/push/vapid-public-key');
+
+    subsReq.flush({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    vapidReq.flush({ configured: false, vapidPublicKey: null });
+
+    await fetchPromise;
+    expect(service.subscriptionCount()).toBe(0);
+    expect(service.serverConfigured()).toBeFalse();
+  });
+
+  it('sets serverConfigured=null when the VAPID config endpoint fails (offline/500)', async () => {
+    service.serverConfigured.set(true);
+    const fetchPromise = service.fetchServerPushState();
+
+    const subsReq = httpMock.expectOne('/api/push/subscriptions');
+    const vapidReq = httpMock.expectOne('/api/push/vapid-public-key');
+
+    subsReq.flush({ count: 1, subscriptions: [] });
+    vapidReq.flush({ error: 'Server error' }, { status: 500, statusText: 'Internal Server Error' });
+
+    await fetchPromise;
+    expect(service.subscriptionCount()).toBe(1);
+    expect(service.serverConfigured()).toBeNull();
+  });
 });

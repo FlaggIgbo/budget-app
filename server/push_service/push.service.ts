@@ -67,6 +67,106 @@ function generateVapidKeys() {
   };
 }
 
+interface VapidKeypairValidationResult {
+  valid: boolean;
+  reason: string | null;
+}
+
+/**
+ * Validate that a VAPID public/private keypair (and optional subject) can actually
+ * sign Web Push requests before the server accepts traffic.
+ *
+ * VAPID (Voluntary Application Server Identification) keys are an ECDSA (P-256) public/private key pair
+ * used to authenticate our backend server with browser push services (like FCM or Apple Push) so only authorized servers can
+ * send Web Push notifications
+ */
+function validateVapidKeypair(
+  publicKey: string,
+  privateKey: string,
+  subject?: string
+): VapidKeypairValidationResult {
+  let decodedPublicKey: Buffer<ArrayBuffer>, decodedPrivateKey: Buffer<ArrayBuffer>;
+  // Decode both `publicKey` and `privateKey` from base64url
+  try {
+    decodedPublicKey = fromBase64Url(publicKey);
+  } catch {
+    return { valid: false, reason: 'Malformed base64url public key' };
+  }
+  try {
+    decodedPrivateKey = fromBase64Url(privateKey);
+  } catch {
+    return { valid: false, reason: 'Malformed base64url private key' };
+  }
+
+  // p256dh: the browser's push public key (Base64URL, 65 bytes: 0x04 + x + y).
+  // Validate it's a real P-256 point before encrypting payloads with it.
+  if (!isValidUncompressedP256Point(decodedPublicKey)) {
+    return { valid: false, reason: 'Invalid VAPID public key' };
+  }
+
+  // Check that the decoded private key is exactly 32 bytes.
+  if (decodedPrivateKey.byteLength !== 32) {
+    return { valid: false, reason: 'Invalid VAPID private key' };
+  }
+
+  // Verify that the public key actually matches the private key on curve `prime256v1`
+  // (catches swapped keys or mismatched pairs from two runs).
+  if (!isMatchingKeyPair(decodedPublicKey, decodedPrivateKey)) {
+    return { valid: false, reason: 'VAPID public and private keys do not match' };
+  }
+
+  // If `subject` is provided (non-empty), verify it starts with `mailto:` or `https://`.
+  if (subject) {
+    const hasValidScheme = subject.startsWith('mailto:') || subject.startsWith('https://');
+    if (!hasValidScheme) {
+      return { valid: false, reason: 'VAPID subject must start with mailto: or https://' };
+    }
+  }
+
+  return { valid: true, reason: null };
+}
+
+// Derive the public key from the private key and check that it matches the one we have
+function isMatchingKeyPair(publicKey: Buffer, privateKey: Buffer): boolean {
+  const ecdh = crypto.createECDH('prime256v1');
+
+  try {
+    ecdh.setPrivateKey(privateKey); // throws if the private key is out of range
+  } catch {
+    return false;
+  }
+
+  return ecdh.getPublicKey().equals(publicKey);
+}
+
+// Check that the decoded public key is a 65-byte uncompressed P-256 point whose first byte is `0x04`
+function isValidUncompressedP256Point(buf: Buffer<ArrayBuffer>): boolean {
+  // 1. Check length (1 byte prefix + 32 bytes X + 32 bytes Y) and 0x04 prefix
+  if (buf.byteLength !== 65 || buf[0] !== 0x04) {
+    return false;
+  }
+
+  // 2. Verify (x, y) is a valid point on the P-256 curve via Node's crypto engine
+  try {
+    const x = buf.subarray(1, 33).toString('base64url');
+    const y = buf.subarray(33, 65).toString('base64url');
+
+    crypto.createPublicKey({
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x,
+        y,
+      },
+      format: 'jwk',
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Resolve VAPID credentials from env (or auto-generate ephemeral dev/test keys outside production)
 function getVapidConfig() {
   const envConfig = getEnvConfig();
@@ -803,6 +903,7 @@ export = {
   toBase64Url,
   fromBase64Url,
   generateVapidKeys,
+  validateVapidKeypair,
   getVapidConfig,
   getVapidPublicKey,
   resetEphemeralVapidKeys,

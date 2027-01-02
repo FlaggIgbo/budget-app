@@ -53,6 +53,7 @@ function assertPushNotificationsConfigured(): PushConfigStatus {
   const vapid = pushService.getVapidConfig();
   const envConfig = getEnvConfig();
 
+  // Case 1: Dev/test auto-generated keys in memory (works now, but breaks after restart)
   if (vapid.configured && vapid.ephemeral) {
     posthogErrors.captureMessage(
       'Web Push is using ephemeral VAPID keys; stored devices will stop receiving notifications after a restart',
@@ -63,53 +64,69 @@ function assertPushNotificationsConfigured(): PushConfigStatus {
         environment: envConfig.appEnv,
       }
     );
-  }
-
-  if (vapid.configured) {
     return {
       ok: true,
       configured: true,
-      ephemeral: Boolean(vapid.ephemeral),
+      ephemeral: true,
       reason: null,
     };
   }
 
-  const reason =
-    'Web Push cannot deliver notifications: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not configured. ' +
-    'Generate a pair with `node -e "console.log(require(\'./push_service\').pushService.generateVapidKeys())"` ' +
-    'and set them in the deploy environment (see docs/runbooks/web-push-notifications.md).';
-
-  posthogErrors.captureMessage(
-    'Web Push delivery is disabled: VAPID keys are not configured',
-    'error',
-    {
-      service: 'push_service.config',
-      action: 'assertPushNotificationsConfigured',
-      environment: envConfig.appEnv,
-      isProduction: envConfig.isProduction,
+  // Case 2: Env vars are present — verify the keypair is actually valid and matching
+  let failureReason: string;
+  if (vapid.configured && vapid.publicKey && vapid.privateKey) {
+    const validation = pushService.validateVapidKeypair(
+      vapid.publicKey,
+      vapid.privateKey,
+      vapid.subject
+    );
+    if (validation.valid) {
+      return {
+        ok: true,
+        configured: true,
+        ephemeral: false,
+        reason: null,
+      };
     }
-  );
+    failureReason = `Web Push VAPID keys are invalid: ${validation.reason}`;
+  } else {
+    failureReason =
+      'Web Push cannot deliver notifications: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not configured. ' +
+      'Generate a pair with `npm run push:keygen` (from server/) ' +
+      'and set them in the deploy environment (see docs/runbooks/web-push-notifications.md).';
+  }
 
+  // Case 3: Operator intentionally opted out of Web Push — warn only (no error-level noise)
   if (isUnconfiguredPushAllowed()) {
     posthogErrors.captureMessage(
-      `${ALLOW_UNCONFIGURED_ENV} is set; starting without Web Push delivery`,
+      `${ALLOW_UNCONFIGURED_ENV} is set; starting without Web Push delivery (${failureReason})`,
       'warn',
       {
         service: 'push_service.config',
         action: 'assertPushNotificationsConfigured',
         environment: envConfig.appEnv,
+        isProduction: envConfig.isProduction,
       }
     );
     return {
       ok: true,
       configured: false,
       ephemeral: false,
-      reason,
+      reason: failureReason,
     };
   }
 
-  const err = new Error(reason) as Error & { code?: string };
+  // Case 4: Unconfigured or invalid keys with no override — log an error and abort startup
+  const err = new Error(failureReason) as Error & { code?: string };
   err.code = 'PUSH_NOT_CONFIGURED';
+
+  posthogErrors.captureMessage(`Web Push delivery is disabled: ${failureReason}`, 'error', {
+    service: 'push_service.config',
+    action: 'assertPushNotificationsConfigured',
+    environment: envConfig.appEnv,
+    isProduction: envConfig.isProduction,
+  });
+
   throw err;
 }
 

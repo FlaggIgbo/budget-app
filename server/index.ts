@@ -17,7 +17,52 @@ const { pushQueue, pushConfigCheck } = pushServiceModule;
 const PORT = process.env.PORT || 4000;
 let server: http.Server | null = null;
 
+/**
+ * Flush pending telemetry sinks (PostHog errors, OpenTelemetry logs) before
+ * calling `process.exit(1)` on a failed startup, without letting a hung
+ * telemetry endpoint stall process shutdown forever.
+ */
+async function flushTelemetryWithTimeout(
+  flushFns: Array<() => Promise<unknown>>,
+  timeoutMs = 2000
+): Promise<void> {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+
+  // Resolves after timeoutMs
+  const timeoutPromise = new Promise<void>((resolve) => {
+    timerId = setTimeout(resolve, timeoutMs);
+  });
+
+  // Resolves after all functions are called, doesn't push erroneous function responses
+  // from the results output
+  const executeFlushFns = () =>
+    Promise.all(
+      flushFns.map(async (flushFn) => {
+        try {
+          await flushFn();
+        } catch (error) {
+          console.error('Flush function failed:', error);
+        }
+      })
+    );
+
+  try {
+    await Promise.race([executeFlushFns(), timeoutPromise]);
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
 async function startServer(): Promise<void> {
+  // 0. Fail fast (or warn loudly) before touching the DB or running migrations.
+  //    Without this, a deployment with missing/invalid VAPID keys mutates the DB
+  //    and then either aborts or looks healthy while silently dropping every push.
+  const pushConfigStatus = pushConfigCheck.assertPushNotificationsConfigured();
+  posthogLogs.emit(pushConfigStatus.configured ? 'info' : 'warn', 'push_config_checked', {
+    pushConfigured: pushConfigStatus.configured,
+    pushEphemeral: pushConfigStatus.ephemeral,
+  });
+
   // 1. Verify PostgreSQL connectivity before accepting traffic
   await db.sequelize.authenticate();
 
@@ -34,14 +79,6 @@ async function startServer(): Promise<void> {
 
   console.log('Database ready.');
   posthogLogs.emit('info', 'database_ready');
-
-  // 2c. Fail fast (or warn loudly) when Web Push cannot deliver. Without this, a
-  // deployment with no VAPID keys looks healthy while every delivery silently fails.
-  const pushConfigStatus = pushConfigCheck.assertPushNotificationsConfigured();
-  posthogLogs.emit(pushConfigStatus.configured ? 'info' : 'warn', 'push_config_checked', {
-    pushConfigured: pushConfigStatus.configured,
-    pushEphemeral: pushConfigStatus.ephemeral,
-  });
 
   // 3. Start RabbitMQ event consumers & transactional outbox relay
   try {
@@ -85,11 +122,17 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 if (require.main === module) {
-  startServer().catch((err) => {
+  startServer().catch(async (err) => {
     console.error('Server startup failed:', err instanceof Error ? err.message : err);
     posthogLogs.emit('error', 'server_startup_failed');
+    await flushTelemetryWithTimeout([
+      () => posthogErrors.shutdown(),
+      () => posthogLogs.shutdown(),
+    ]).catch(() => {
+      // Never block process exit if telemetry flushing fails
+    });
     process.exit(1);
   });
 }
 
-export = { startServer };
+export = { startServer, flushTelemetryWithTimeout };

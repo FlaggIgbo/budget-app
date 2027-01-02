@@ -18,7 +18,9 @@ missing VAPID keys as a **startup-time** problem: `startServer()` calls
 From `server/`:
 
 ```bash
-node -e "console.log(require('./push_service').pushService.generateVapidKeys())"
+npm run push:keygen
+# or directly:
+node --import tsx -e "console.log(require('./push_service').pushService.generateVapidKeys())"
 ```
 
 Output is `{ publicKey, privateKey }` in base64url. Set them in the deploy environment:
@@ -47,8 +49,9 @@ every stored subscription: browsers bind a `PushSubscription` to the
    `pushConfigured: false` means startup should have failed — if the server is up, it was
    started with `PUSH_ALLOW_UNCONFIGURED=true`.
 
-2. `GET /metrics` (needs `Authorization: Bearer $METRICS_AUTH_TOKEN`) should report
-   `budget_app_push_jobs_total` once push jobs run.
+2. `GET /metrics` (needs `Authorization: Bearer $METRICS_AUTH_TOKEN`) will report
+   `budget_app_push_jobs_total` once the push telemetry follow-up PR is merged and push
+   jobs run.
 
 3. In the app: **Profile → Notifications → Enable Notifications**, then **Send Test**.
    `GET /api/push/subscriptions` should show one device with a fresh `lastUsedAt`.

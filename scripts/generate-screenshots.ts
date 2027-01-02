@@ -354,6 +354,7 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
     hasPasskey = false,
     passkeyCreatedAt = hasPasskey ? '2026-11-15T12:00:00.000Z' : null,
     signupPasskeyOptionsStatus = 200,
+    pushConfigured = true,
     pushSubscriptionCount = 0,
     configStatus = 200,
     holdEnrollments = false,
@@ -690,7 +691,10 @@ async function setupApiMockRoutes(page, options: Record<string, any> = {}) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ configured: true, vapidPublicKey: 'BAECAwQFBgcICQoLDA0ODw' }),
+        body: JSON.stringify({
+          configured: pushConfigured,
+          vapidPublicKey: pushConfigured ? 'BAECAwQFBgcICQoLDA0ODw' : null,
+        }),
       });
     }
 
@@ -1233,6 +1237,32 @@ async function generateScreenshots() {
       // Page: Profile Page (scroll back to top so sticky toolbar stays aligned)
       await profilePage.evaluate(() => window.scrollTo(0, 0));
       await capturePage(profilePage, 'desktop', 'profile-page.png');
+
+      // Component: Profile Push Notifications Card when server VAPID keys are missing
+      // (TDD: fails until PushNotificationService.fetchServerPushState() is implemented)
+      const unconfiguredPushPage = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'America/New_York',
+        locale: 'en-US',
+      });
+      await setupApiMockRoutes(unconfiguredPushPage, {
+        authenticated: true,
+        profileEmail: 'alex@budgetapp.local',
+        pushConfigured: false,
+      });
+      await unconfiguredPushPage.goto(`${baseUrl}/profile`, { waitUntil: 'networkidle' });
+      await applyDeterministicStyles(unconfiguredPushPage);
+      await unconfiguredPushPage.waitForSelector('.push-config-banner', { timeout: 5000 });
+      const enableDisabled = await unconfiguredPushPage.locator('.btn-enable-push').isDisabled();
+      if (!enableDisabled) {
+        throw new Error('Expected .btn-enable-push to be disabled when pushConfigured=false');
+      }
+      await captureComponent(
+        unconfiguredPushPage.locator('.push-card'),
+        'profile-push-card-unconfigured.png'
+      );
+      await unconfiguredPushPage.close();
 
       // Profile Page with Passkey Enabled (Delete Passkey button)
       const profileWithPasskeyPage = await browser.newPage({

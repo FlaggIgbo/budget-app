@@ -413,9 +413,8 @@ export type Profile = UserProfile;
               <div class="error-banner push-config-banner" role="alert">
                 <mat-icon>error_outline</mat-icon>
                 <span>
-                  Push notifications are disabled on the server: VAPID keys are not configured, so
-                  no alerts can be delivered. An operator must set VAPID_PUBLIC_KEY and
-                  VAPID_PRIVATE_KEY (see docs/runbooks/web-push-notifications.md).
+                  Push notifications are temporarily unavailable on this server. Please try again
+                  later.
                 </span>
               </div>
             }
@@ -443,7 +442,7 @@ export type Profile = UserProfile;
                     type="button"
                     class="btn-test-push"
                     (click)="sendTestPush()"
-                    [disabled]="pushService.loading()"
+                    [disabled]="pushService.loading() || pushService.serverConfigured() === false"
                   >
                     <mat-icon>send</mat-icon>
                     Send Test

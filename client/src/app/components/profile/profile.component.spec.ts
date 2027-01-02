@@ -335,16 +335,30 @@ describe('ProfileComponent', () => {
     expect(compiled.querySelector('.btn-enable-push')).toBeTruthy();
   });
 
-  it('should warn and block enabling notifications when the server has no VAPID keys', () => {
+  it('should show a user-friendly warning and disable Enable Notifications when the server is unconfigured', () => {
     pushServiceMock.serverConfigured.set(false);
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
     const banner = compiled.querySelector('.push-config-banner');
-    expect(banner?.textContent).toContain('VAPID keys are not configured');
+    expect(banner?.textContent).toContain('temporarily unavailable');
+    // End-user UI should not leak internal env var names or repo paths
+    expect(banner?.textContent).not.toContain('VAPID_PRIVATE_KEY');
+    expect(banner?.textContent).not.toContain('docs/runbooks');
 
     const enableBtn = compiled.querySelector('.btn-enable-push') as HTMLButtonElement;
     expect(enableBtn.disabled).toBeTrue();
+  });
+
+  it('should also disable Send Test when already subscribed but the server is unconfigured', () => {
+    pushServiceMock.isSubscribed.set(true);
+    pushServiceMock.serverConfigured.set(false);
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const testBtn = compiled.querySelector('.btn-test-push') as HTMLButtonElement;
+    expect(testBtn).toBeTruthy();
+    expect(testBtn.disabled).toBeTrue();
   });
 
   it('should reject invalid email addresses on profile email change', async () => {
