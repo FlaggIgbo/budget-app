@@ -9,6 +9,7 @@
     "migrate": "node --import tsx scripts/migrate.ts up",
     "migrate:down": "node --import tsx scripts/migrate.ts down",
     "migrate:status": "node --import tsx scripts/migrate.ts status",
+    "push:keygen": "node --import tsx -e \"console.log(require('./push_service').pushService.generateVapidKeys())\"",
     "typecheck": "tsc --noEmit",
     "test": "NODE_ENV=test node --import tsx --test --test-concurrency=1 test/*.test.ts"
   },

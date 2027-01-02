@@ -237,7 +237,7 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       accountId: 'acc_checking_1',
       enrollmentId: 'enr_1',
       userId: testUser.id,
-      date: `${currentMonth}-05`,
+      date: `${currentMonth}-01`,
       description: 'Paycheck',
       amount: 3000,
       category: 'Income',
@@ -245,12 +245,14 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       institutionName: 'Chase',
     });
 
+    const expenseDay = String(Math.min(now.getDate(), 2)).padStart(2, '0');
+
     await db.Transaction.create({
       transactionId: 'txn_expense_1',
       accountId: 'acc_checking_1',
       enrollmentId: 'enr_1',
       userId: testUser.id,
-      date: `${currentMonth}-10`,
+      date: `${currentMonth}-${expenseDay}`,
       description: 'Grocery Store',
       amount: -150.75,
       category: 'Groceries',
@@ -299,7 +301,7 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       accountId: 'acc_checking_1',
       enrollmentId: 'enr_1',
       userId: testUser.id,
-      date: `${thisYear}-01-02`,
+      date: `${thisYear}-01-01`,
       description: 'January Bonus',
       amount: 500,
       category: 'Income',
@@ -319,14 +321,16 @@ describe('Bank Service, Plaid Webhooks, RabbitMQ Event Bus, Statement Storage & 
       institutionName: 'Chase',
     });
 
-    const ytdSummary = await bankService.getDashboardSummary(testUser.id, 1);
-    assert.strictEqual(ytdSummary.quickStats.ytdIncome, 3500);
-    assert.strictEqual(ytdSummary.quickStats.ytdExpenses, 150.75);
-
-    // Clean up extra YTD test rows so subsequent tests see the expected counts
-    await db.Transaction.destroy({
-      where: { transactionId: ['txn_ytd_jan', 'txn_prev_year'] },
-    });
+    try {
+      const ytdSummary = await bankService.getDashboardSummary(testUser.id, 1);
+      assert.strictEqual(ytdSummary.quickStats.ytdIncome, 3500);
+      assert.strictEqual(ytdSummary.quickStats.ytdExpenses, 150.75);
+    } finally {
+      // Clean up extra YTD test rows so subsequent tests see the expected counts
+      await db.Transaction.destroy({
+        where: { transactionId: ['txn_ytd_jan', 'txn_prev_year'] },
+      });
+    }
   });
 
   it('verifies Plaid webhooks (ES256 JWT + SHA-256), triggers async RabbitMQ sync, and emits bank.sync.completed to Push queue', async () => {

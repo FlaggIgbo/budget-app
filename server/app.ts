@@ -104,6 +104,10 @@ app.get('/api/config', (req, res) => {
     storageProvider: envConfig.storageProvider,
     pushConfigured: vapidConfig.configured,
     vapidPublicKey: vapidConfig.publicKey,
+    pushEphemeral: Boolean(vapidConfig.ephemeral),
+    pushConfigError: vapidConfig.configured
+      ? null
+      : 'VAPID keys are not configured on the server; push notifications cannot be delivered.',
   };
 
   // Provide development test phone and OTP ONLY outside production

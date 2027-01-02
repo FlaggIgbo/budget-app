@@ -51,6 +51,8 @@ export class PushNotificationService {
   readonly subscriptionCount = signal<number>(0);
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  // null = unknown (offline or not yet fetched), true = server can sign pushes
+  readonly serverConfigured = signal<boolean | null>(null);
 
   constructor(private api: ApiService) {}
 
@@ -139,7 +141,7 @@ export class PushNotificationService {
     return await navigator.serviceWorker.ready;
   }
 
-  // Refresh local PushManager subscription state and PostgreSQL device count
+  // Refresh local PushManager subscription state and server push configuration
   async refreshStatus(): Promise<void> {
     this.isSupported.set(this.detectSupport());
     this.permission.set(this.readNotificationPermission());
@@ -154,14 +156,40 @@ export class PushNotificationService {
       }
     }
 
-    try {
-      const serverStatus = await firstValueFrom(
-        this.api.get<PushStatusResponse>('/push/subscriptions')
-      );
-      this.subscriptionCount.set(serverStatus.count);
-    } catch {
-      // Ignore if offline or unauthenticated
-    }
+    await this.fetchServerPushState();
+  }
+
+  /**
+   * Fetch both `/push/subscriptions` (device count, requires auth) and
+   * `/push/vapid-public-key` (server push readiness, public) in parallel, updating
+   * `this.subscriptionCount` and `this.serverConfigured` independently.
+   */
+  async fetchServerPushState(): Promise<void> {
+    const fetchAndApply = async <T>(
+      url: string,
+      apply: (res: T) => void,
+      fallback?: () => void
+    ): Promise<void> => {
+      try {
+        apply(await firstValueFrom(this.api.get<T>(url)));
+      } catch {
+        fallback?.();
+      }
+    };
+
+    // Run concurrently; each call handles its own errors
+    await Promise.all([
+      // Keep the previous count on transient offline/auth errors to avoid UI flicker
+      fetchAndApply<PushStatusResponse>('/push/subscriptions', (res) =>
+        this.subscriptionCount.set(res.count)
+      ),
+      fetchAndApply<VapidKeyResponse>(
+        '/push/vapid-public-key',
+        (res) => this.serverConfigured.set(Boolean(res.configured && res.vapidPublicKey)),
+        // null differentiates an error from a boolean result
+        () => this.serverConfigured.set(null)
+      ),
+    ]);
   }
 
   // Request Notification permission, create a native PushSubscription, and store it in PostgreSQL
